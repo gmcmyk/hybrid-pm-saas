@@ -10,6 +10,8 @@ const providers = new Map<string, (modelId: string) => LanguageModel>([
   ["google", (modelId) => google(modelId)],
 ]);
 
+export const SUPPORTED_PROVIDERS: readonly string[] = [...providers.keys()];
+
 /**
  * Turns the output of `resolveModelForCapability` into a Vercel AI SDK model. API keys are read
  * from the environment when a call is made, not here.
@@ -17,7 +19,7 @@ const providers = new Map<string, (modelId: string) => LanguageModel>([
 export function createAiModelClient({ provider, modelId }: Pick<ResolvedModel, "provider" | "modelId">): LanguageModel {
   const create = providers.get(provider);
   if (!create) {
-    throw new Error(`Unsupported AI provider "${provider}". Supported: ${[...providers.keys()].join(", ")}`);
+    throw new Error(`Unsupported AI provider "${provider}". Supported: ${SUPPORTED_PROVIDERS.join(", ")}`);
   }
   return create(modelId);
 }

@@ -11,7 +11,7 @@
     "db:generate": "pnpm --filter @hybrid-pm/db db:generate",
     "db:migrate": "pnpm --filter @hybrid-pm/db db:migrate",
     "db:push": "pnpm --filter @hybrid-pm/db db:push",
-    "db:seed": "pnpm --filter @hybrid-pm/db db:seed",
+    "db:seed": "pnpm --filter @hybrid-pm/db db:seed && pnpm --filter @hybrid-pm/api seed:demo",
     "db:up": "docker compose up -d",
     "db:down": "docker compose down"
   },

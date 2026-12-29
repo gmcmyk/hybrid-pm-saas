@@ -5,10 +5,11 @@
   "type": "module",
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
-    "dev": "tsx watch src/index.ts",
+    "dev": "tsx watch src/index.ts --dev-auth",
     "start": "node dist/index.js",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --dir src",
+    "seed:demo": "pnpm --filter @hybrid-pm/db build && tsx src/scripts/seedDemo.ts",
     "template:generate": "tsx src/scripts/generateTemplate.ts"
   },
   "dependencies": {

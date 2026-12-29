@@ -1,8 +1,8 @@
-import { and, db, dependencies, eq, milestones, projectMembers, sprints, users, waterfallTasks, workItems } from "@hybrid-pm/db";
-import { addDays, type DependencyEdge, toIsoDate, traceUpstreamImpact } from "@hybrid-pm/shared";
+import { and, db, eq, projectMembers, users } from "@hybrid-pm/db";
+import { addDays, type DailyBriefing, toIsoDate, traceUpstreamImpact } from "@hybrid-pm/shared";
 import { z } from "zod";
 import { ServiceError } from "../errors.js";
-import type { ProjectScope } from "../services/projectGovernance.js";
+import { findImpact, loadProjectPlan, type ProjectPlan } from "../services/projectPlan.js";
 import { dataBlock, doneStatus, generateStructured, loadAgentContext } from "./runtime.js";
 
 const MAX_PRIORITIES = 5;
@@ -20,31 +20,6 @@ const INSTRUCTIONS = `You write a short daily briefing for one member of a softw
 - For each priority, give one concrete next action, based on its title, description and status.
 - Draft a standup update in the first person, one short sentence each for yesterday, today and blockers. Base "yesterday" only on recently_changed_items; if it is empty, say that no updates were recorded.
 - Use only the facts given. Do not work out dates or add urgency that the data does not show.`;
-
-export interface DailyBriefing {
-  date: string;
-  currentSprint: { code: string; name: string; endDate: string } | null;
-  /** Most urgent first. */
-  topPriorities: {
-    workItemCode: string;
-    type: string;
-    title: string;
-    status: string;
-    dueDate: string | null;
-    isOverdue: boolean;
-    nextAction: string;
-    /** For example "Blocks Paid Deliverable MS-2". */
-    milestoneImpact: string[];
-  }[];
-  blockerAlerts: {
-    workItemCode: string;
-    blockedByCode: string;
-    /** `stalled`: past its due date. `waiting`: not finished, but not late. */
-    severity: "stalled" | "waiting";
-    message: string;
-  }[];
-  standupSummary: { yesterday: string; today: string; blockers: string };
-}
 
 /**
  * Builds a member's briefing. Order, impact badges and blocker alerts come from the engine and
@@ -76,7 +51,7 @@ export async function generateMemberDailyBriefing(input: {
     throw new ServiceError(404, "member_not_found", "No active member with this id in the project");
   }
 
-  const plan = await loadPlan(scope);
+  const plan = await loadProjectPlan(scope);
   const done = doneStatus(context.project);
   const mine = plan.items.filter((i) => i.assigneeId === member.userId && i.type !== "epic" && i.type !== "function");
   const open = mine.filter((i) => i.status !== done);
@@ -110,13 +85,15 @@ export async function generateMemberDailyBriefing(input: {
   if (ranked.length === 0) {
     return {
       ...briefing,
+      aiGenerated: false,
       topPriorities: [],
       standupSummary: { yesterday: "No open work items.", today: "No work items are assigned to me.", blockers: "None." },
     };
   }
 
   const yesterday = addDays(today, -1);
-  const { output } = await generateStructured(context, {
+  const recentlyChanged = mine.filter((i) => toIsoDate(i.updatedAt) >= yesterday);
+  const answer = await generateStructured(context, {
     schema: BriefingModelSchema,
     schemaName: "daily_briefing",
     instructions: INSTRUCTIONS,
@@ -129,20 +106,26 @@ export async function generateMemberDailyBriefing(input: {
           due_date: item.derivedDueDate, is_overdue: isOverdue, milestone_impact: badges,
         }))),
         dataBlock("blockers", blockerAlerts.map((a) => a.message)),
-        dataBlock("recently_changed_items", mine
-          .filter((i) => toIsoDate(i.updatedAt) >= yesterday)
-          .map((i) => ({ code: i.externalCode, title: i.title, status: i.status }))),
+        dataBlock("recently_changed_items", recentlyChanged.map((i) => ({
+          code: i.externalCode, title: i.title, status: i.status,
+        }))),
       ].join("\n\n"),
     }],
     check: ({ next_actions }) => {
       const answered = new Set(next_actions.map((a) => a.work_item_code));
       return ranked.flatMap(({ item }) => (answered.has(item.externalCode) ? [] : [`${item.externalCode} has no next action`]));
     },
+  }).catch((error: unknown) => {
+    // Everything except the wording is already known, so an unavailable model is not a dead end.
+    if (error instanceof ServiceError && error.code === "ai_failed") return null;
+    throw error;
   });
 
-  const actions = new Map(output.next_actions.map((a) => [a.work_item_code, a.next_action]));
+  const actions = new Map(answer?.output.next_actions.map((a) => [a.work_item_code, a.next_action]));
+  const listCodes = (codes: string[]) => [...new Set(codes)].join(", ");
   return {
     ...briefing,
+    aiGenerated: answer !== null,
     topPriorities: ranked.map(({ item, isOverdue, badges }) => ({
       workItemCode: item.externalCode,
       type: item.type,
@@ -153,75 +136,18 @@ export async function generateMemberDailyBriefing(input: {
       nextAction: actions.get(item.externalCode) ?? `Continue with "${item.title}".`,
       milestoneImpact: badges,
     })),
-    standupSummary: output.standup,
-  };
-}
-
-type Plan = Awaited<ReturnType<typeof loadPlan>>;
-
-async function loadPlan({ organizationId, projectId }: ProjectScope) {
-  const inProject = (
-    table: typeof milestones | typeof waterfallTasks | typeof sprints | typeof workItems | typeof dependencies,
-  ) => and(eq(table.organizationId, organizationId), eq(table.projectId, projectId));
-  const [milestoneRows, taskRows, sprintRows, items, dependencyRows] = await Promise.all([
-    db.select().from(milestones).where(inProject(milestones)),
-    db.select().from(waterfallTasks).where(inProject(waterfallTasks)),
-    db.select().from(sprints).where(inProject(sprints)),
-    db.select().from(workItems).where(inProject(workItems)),
-    db.select().from(dependencies).where(inProject(dependencies)),
-  ]);
-  const sprintById = new Map(sprintRows.map((s) => [s.id, s]));
-  const taskIdOf = (item: (typeof items)[number]) =>
-    item.waterfallTaskId ?? sprintById.get(item.sprintId ?? "")?.waterfallTaskId ?? null;
-
-  // Links stored as foreign keys also carry impact: work delivers its parent, task and milestone.
-  const delivers = (sourceId: string, targetId: string | null): DependencyEdge[] =>
-    targetId === null ? [] : [{ sourceId, targetId, relationType: "delivers_for" }];
-  const impactEdges: DependencyEdge[] = [
-    ...dependencyRows,
-    ...items.flatMap((i) => [...delivers(i.id, taskIdOf(i)), ...delivers(i.id, i.parentId)]),
-    ...taskRows.flatMap((t) => [...delivers(t.id, t.milestoneId), ...delivers(t.id, t.parentTaskId)]),
-  ];
-  return {
-    milestones: milestoneRows,
-    items,
-    sprintById,
-    impactEdges,
-    /** Reversed, so that tracing from an item finds what it is waiting for. */
-    blockerEdges: dependencyRows
-      .filter((d) => d.relationType === "blocks")
-      .map((d): DependencyEdge => ({ sourceId: d.targetId, targetId: d.sourceId, relationType: "blocks" })),
-    milestoneById: new Map(milestoneRows.map((m) => [m.id, m])),
-    taskById: new Map(taskRows.map((t) => [t.id, t])),
-    itemById: new Map(items.map((i) => [i.id, i])),
-    taskIdOf,
-  };
-}
-
-/** What slips if this item slips, as badges with paid milestones first. */
-function findImpact(itemId: string, plan: Plan) {
-  const impact = traceUpstreamImpact(
-    itemId,
-    plan.impactEdges,
-    plan.milestones.map((m) => ({ id: m.id, isPaidDeliverable: m.isPaidDeliverable })),
-  );
-  const paid = impact.threatenedPaidMilestones.flatMap((m) => plan.milestoneById.get(m.milestoneId)?.externalCode ?? []);
-  // Nearest first. One critical task is enough to show that the path is affected.
-  const critical = impact.impactedNodeIds.map((id) => plan.taskById.get(id)).find((t) => t?.isCriticalPath);
-  return {
-    blocksPaidMilestone: paid.length > 0,
-    blocksCriticalPath: critical !== undefined,
-    badges: [
-      ...paid.map((code) => `Blocks Paid Deliverable ${code}`),
-      ...(critical ? [`Blocks Critical Path ${critical.externalCode}`] : []),
-    ],
+    standupSummary: answer?.output.standup ?? {
+      yesterday: recentlyChanged.length > 0 ? `Worked on ${listCodes(recentlyChanged.map((i) => i.externalCode))}.` : "No updates were recorded.",
+      today: `Working on ${listCodes(ranked.map((r) => r.item.externalCode))}.`,
+      blockers: blockerAlerts.length > 0 ? `Waiting for ${listCodes(blockerAlerts.map((a) => a.blockedByCode))}.` : "None.",
+    },
   };
 }
 
 /** Direct blockers that are unfinished, and indirect ones that are late. */
 function findBlockers(
-  item: Plan["items"][number],
-  plan: Plan,
+  item: ProjectPlan["items"][number],
+  plan: ProjectPlan,
   done: string | undefined,
   today: string,
 ): DailyBriefing["blockerAlerts"] {
@@ -249,7 +175,7 @@ function findBlockers(
  * An unfinished blocker, or undefined. Tasks and milestones have no status of their own: they
  * count as unfinished until their end date, and after it while work items under them are open.
  */
-function describeBlocker(id: string, plan: Plan, done: string | undefined, today: string) {
+function describeBlocker(id: string, plan: ProjectPlan, done: string | undefined, today: string) {
   const item = plan.itemById.get(id);
   if (item) return item.status === done ? undefined : { code: item.externalCode, dueDate: item.derivedDueDate };
 

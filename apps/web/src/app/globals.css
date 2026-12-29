@@ -1,0 +1,88 @@
+@import "tailwindcss";
+@import "@fontsource-variable/overpass/wght.css";
+
+/*
+ * Railway signage: one signage typeface, ink on cool grey. Two colours are reserved.
+ * Signal red means the critical path or an overrun. The yellow plate means a paid milestone.
+ */
+@theme {
+  --font-sans: "Overpass Variable", "Segoe UI", sans-serif;
+  --color-ink: #14284b;
+  --color-ink-soft: #4a5b75;
+  --color-paper: #e9eef2;
+  --color-sheet: #ffffff;
+  --color-line: #c3ced9;
+  --color-rail: #2f6fae;
+  --color-rail-pale: #d5e4f2;
+  --color-signal: #c4122f;
+  --color-signal-pale: #fbe6e9;
+  --color-plate: #f7c600;
+  --color-clear: #17704d;
+  --color-clear-pale: #dcf1e7;
+  --color-amber: #8a5200;
+  --color-amber-pale: #fdf0d8;
+}
+
+@layer base {
+  body {
+    background: var(--color-paper);
+    color: var(--color-ink);
+    font-variant-numeric: tabular-nums;
+    line-height: 1.45;
+  }
+  h1, h2, h3 {
+    line-height: 1.15;
+    font-weight: 800;
+    text-wrap: balance;
+  }
+  button:not(:disabled), summary, select, label:has(input[type="checkbox"], input[type="radio"]) {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-rail);
+    outline-offset: 2px;
+  }
+  dialog::backdrop {
+    background: rgb(20 40 75 / 0.45);
+  }
+}
+
+@layer components {
+  .control {
+    width: 100%;
+    min-height: 2.5rem;
+    padding: 0.4rem 0.65rem;
+    border: 1px solid var(--color-ink-soft);
+    border-radius: 3px;
+    background: var(--color-sheet);
+  }
+  .control:disabled {
+    border-color: var(--color-line);
+    background: var(--color-paper);
+  }
+  .table-plain {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.9rem;
+  }
+  .table-plain th {
+    padding: 0.45rem 0.75rem 0.45rem 0;
+    border-bottom: 2px solid var(--color-ink);
+    text-align: left;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .table-plain td {
+    padding: 0.5rem 0.75rem 0.5rem 0;
+    border-bottom: 1px solid var(--color-line);
+    vertical-align: top;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -1,0 +1,75 @@
+import { KanbanConfigSchema, ProjectPermissionSchema } from "@hybrid-pm/shared";
+import type { FastifyInstance, FastifyRequest } from "fastify";
+import { z } from "zod";
+import { parseInput } from "../errors.js";
+import { getCurrentUser } from "../services/currentUser.js";
+import {
+  blockProjectMember,
+  inviteOrUpdateProjectMember,
+  requireProjectPermission,
+  updateProjectKanbanConfig,
+  updateProjectRolePermissions,
+  updateProjectSprintCadence,
+} from "../services/projectGovernance.js";
+import { getProjectSettings, getWorkspace, updateWorkItemStatus } from "../services/projectWorkspace.js";
+
+const params = z.object({ projectId: z.uuid() });
+const memberBody = z.strictObject({
+  email: z.string(),
+  name: z.string().trim().min(1).max(200).optional(),
+  projectRoleId: z.uuid(),
+  status: z.enum(["invited", "active"]).optional(),
+});
+
+/** Reading and running a project. Project Admin rights are checked inside the governance services. */
+export async function workspaceRouter(
+  app: FastifyInstance,
+  { authenticate }: { authenticate: (request: FastifyRequest) => string },
+): Promise<void> {
+  const actionOf = (request: FastifyRequest) => ({
+    actingUserId: authenticate(request),
+    projectId: parseInput(params, request.params).projectId,
+  });
+
+  app.get("/api/me", (request) => getCurrentUser(authenticate(request)));
+
+  app.get("/api/projects/:projectId/workspace", async (request) =>
+    getWorkspace(await requireProjectPermission(actionOf(request), "project:view")),
+  );
+
+  app.get("/api/projects/:projectId/settings", async (request) =>
+    getProjectSettings(await requireProjectPermission(actionOf(request), "project:configure")),
+  );
+
+  app.patch("/api/projects/:projectId/work-items/:workItemId", async (request, reply) => {
+    const scope = await requireProjectPermission(actionOf(request), "work_items:edit");
+    const { workItemId } = parseInput(z.object({ workItemId: z.uuid() }), request.params);
+    const { status } = parseInput(z.strictObject({ status: z.string() }), request.body);
+    await updateWorkItemStatus(scope, workItemId, status);
+    return reply.status(204).send();
+  });
+
+  app.put("/api/projects/:projectId/members", async (request) =>
+    inviteOrUpdateProjectMember({ ...actionOf(request), ...parseInput(memberBody, request.body) }),
+  );
+
+  app.post("/api/projects/:projectId/members/:memberId/block", async (request) => {
+    const { memberId } = parseInput(z.object({ memberId: z.uuid() }), request.params);
+    return blockProjectMember({ ...actionOf(request), memberId });
+  });
+
+  app.patch("/api/projects/:projectId/roles/:projectRoleId", async (request) => {
+    const { projectRoleId } = parseInput(z.object({ projectRoleId: z.uuid() }), request.params);
+    const { permissions } = parseInput(z.strictObject({ permissions: z.array(ProjectPermissionSchema) }), request.body);
+    return updateProjectRolePermissions({ ...actionOf(request), projectRoleId, permissions });
+  });
+
+  app.patch("/api/projects/:projectId/kanban", async (request) =>
+    updateProjectKanbanConfig({ ...actionOf(request), kanbanConfig: parseInput(KanbanConfigSchema, request.body) }),
+  );
+
+  app.patch("/api/projects/:projectId/sprint-cadence", async (request) => {
+    const { sprintCadenceDays } = parseInput(z.strictObject({ sprintCadenceDays: z.int() }), request.body);
+    return { sprintCadenceDays: await updateProjectSprintCadence({ ...actionOf(request), sprintCadenceDays }) };
+  });
+}

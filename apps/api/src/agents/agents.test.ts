@@ -2,13 +2,13 @@ import {
   and, db, eq, milestones, organizations, pool, projectMembers, projectRoles, projects, systemModelRegistry,
   users, waterfallTasks, workItems,
 } from "@hybrid-pm/db";
-import type { ProjectPermission } from "@hybrid-pm/shared";
+import type { DraftWorkbook, ProjectPermission } from "@hybrid-pm/shared";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildApp } from "../app.js";
 import { parseAndImportExcelWorkbook, SHEETS } from "../services/excelIngestion.js";
 import { generateMemberDailyBriefing } from "./dailyTriage.js";
 import { suggestExcelRepairs } from "./excelNormalizer.js";
-import { commitCoachDraftToProject, type DraftWorkbook, runMethodologyCoachStep } from "./methodologyCoach.js";
+import { commitCoachDraftToProject, runMethodologyCoachStep } from "./methodologyCoach.js";
 import { proposeReleaseTrainsAndSprints } from "./releaseTrainPlanner.js";
 
 /**

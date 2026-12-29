@@ -63,16 +63,16 @@ async function requireActiveMember(executor: Database | Transaction, { actingUse
   return member;
 }
 
-/** Allows active Project Admins, and active members whose role grants `permission`. */
+/** Allows active Project Admins, and active members whose role grants any of `anyOf`. */
 export async function requireProjectPermission(
   action: AdminAction,
-  permission: ProjectPermission,
-): Promise<ProjectScope & { memberId: string; isProjectAdmin: boolean }> {
+  ...anyOf: [ProjectPermission, ...ProjectPermission[]]
+): Promise<ProjectScope & { memberId: string; isProjectAdmin: boolean; permissions: ProjectPermission[] }> {
   const { memberId, organizationId, projectId, isProjectAdmin, permissions } = await requireActiveMember(db, action);
-  if (!isProjectAdmin && !permissions.includes(permission)) {
-    throw new ServiceError(403, "forbidden", `This requires the "${permission}" permission`);
+  if (!isProjectAdmin && !anyOf.some((permission) => permissions.includes(permission))) {
+    throw new ServiceError(403, "forbidden", `This requires the ${anyOf.map((p) => `"${p}"`).join(" or ")} permission`);
   }
-  return { memberId, organizationId, projectId, isProjectAdmin };
+  return { memberId, organizationId, projectId, isProjectAdmin, permissions };
 }
 
 /**
@@ -248,6 +248,15 @@ export async function updateProjectKanbanConfig(
   });
 }
 
+/** Sets the length of sprints planned from now on. Existing sprints keep their dates. */
+export async function updateProjectSprintCadence(input: AdminAction & { sprintCadenceDays: number }): Promise<number> {
+  const sprintCadenceDays = parseInput(z.int().min(1).max(365), input.sprintCadenceDays);
+  return asProjectAdmin(input, async (tx, scope) => {
+    await updateProject(tx, scope, { sprintCadenceDays });
+    return sprintCadenceDays;
+  });
+}
+
 /**
  * Merges a partial change into the project's AI config. Changing the routing without naming a
  * preset marks the config as `custom`.
@@ -271,7 +280,7 @@ export async function updateProjectAiConfig(
 async function updateProject(
   tx: Transaction,
   { organizationId, projectId }: ProjectScope,
-  change: Partial<Pick<typeof projects.$inferSelect, "workflowConfigJson" | "aiConfigJson">>,
+  change: Partial<Pick<typeof projects.$inferSelect, "workflowConfigJson" | "aiConfigJson" | "sprintCadenceDays">>,
 ): Promise<void> {
   await tx
     .update(projects)

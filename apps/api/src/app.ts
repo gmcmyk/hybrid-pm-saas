@@ -5,6 +5,9 @@ import Fastify, { type FastifyRequest } from "fastify";
 import { z } from "zod";
 import { parseInput, ServiceError } from "./errors.js";
 import { agentsRouter } from "./routers/agents.router.js";
+import { devRouter } from "./routers/dev.router.js";
+import { sysadminRouter } from "./routers/sysadmin.router.js";
+import { workspaceRouter } from "./routers/workspace.router.js";
 import { generateExcelTemplateBuffer, parseAndImportExcelWorkbook, TEMPLATE_FILE_NAME } from "./services/excelIngestion.js";
 import { requireProjectPermission, updateProjectAiConfig } from "./services/projectGovernance.js";
 import { provisionProject } from "./services/projectProvisioner.js";
@@ -48,7 +51,7 @@ export interface AppOptions {
 
 export async function buildApp({ allowDevAuth, webOrigin, logger = false }: AppOptions) {
   const app = Fastify({ logger });
-  await app.register(cors, { origin: webOrigin ?? false, methods: ["GET", "POST", "PATCH"] });
+  await app.register(cors, { origin: webOrigin ?? false, methods: ["GET", "POST", "PUT", "PATCH"] });
   await app.register(multipart, { limits: { fileSize: MAX_UPLOAD_BYTES, files: 1 } });
 
   const authenticate = (request: FastifyRequest): string => {
@@ -103,6 +106,9 @@ export async function buildApp({ allowDevAuth, webOrigin, logger = false }: AppO
   });
 
   await app.register(agentsRouter, { authenticate });
+  await app.register(sysadminRouter, { authenticate });
+  await app.register(workspaceRouter, { authenticate });
+  if (allowDevAuth) await app.register(devRouter);
 
   return app;
 }

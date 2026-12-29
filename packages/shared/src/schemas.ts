@@ -117,11 +117,11 @@ const requiredText = z.preprocess(toText, z.string().trim().min(1));
 const optionalText = z.preprocess(toText, z.string().trim().optional()).optional();
 // Upper limits match the database columns: numeric(14,2), numeric(8,2) and integer.
 const optionalNumber = (max: number) =>
-  z.preprocess(toNumber, z.number().nonnegative().max(max).optional()).optional();
+  z.preprocess(toNumber, z.number("Enter a number").nonnegative().max(max).optional()).optional();
 const optionalAmount = optionalNumber(999_999_999_999.99);
 const optionalScore = optionalNumber(999_999.99);
-const optionalDays = z.preprocess(toNumber, z.number().int().nonnegative().max(2_147_483_647).optional()).optional();
-const flag = z.preprocess(toBoolean, z.boolean().optional()).optional().transform((v) => v ?? false);
+const optionalDays = z.preprocess(toNumber, z.number("Enter a number").int("Enter a whole number").nonnegative().max(2_147_483_647).optional()).optional();
+const flag = z.preprocess(toBoolean, z.boolean("Enter yes or no").optional()).optional().transform((v) => v ?? false);
 const codeList = z.preprocess(toCodeList, z.array(z.string())).optional().transform((v) => v ?? []);
 const isoDate = z.preprocess(
   blankToUndefined,

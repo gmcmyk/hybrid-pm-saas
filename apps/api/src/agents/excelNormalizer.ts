@@ -1,39 +1,15 @@
-import { findDates } from "@hybrid-pm/shared";
+import { findDates, type ImportRowError, type RawSheets, RawSheetsSchema, type RepairPatch, type RepairSuggestions } from "@hybrid-pm/shared";
 import { z } from "zod";
 import { parseInput } from "../errors.js";
-import { type ImportRowError, SHEETS } from "../services/excelIngestion.js";
+import { SHEETS } from "../services/excelIngestion.js";
 import { dataBlock, generateStructured, loadAgentContext } from "./runtime.js";
 
-const cell = z.union([z.string(), z.number(), z.boolean()]);
-export const RawSheetsSchema = z.record(
-  z.string(),
-  z.array(z.object({ rowNumber: z.int(), cells: z.record(z.string(), cell) })).max(5000),
-);
 export const ImportErrorsSchema = z
   .array(z.object({
     sheet: z.string(), rowNumber: z.int().nullable(), field: z.string().nullable(), message: z.string(),
   }))
   .min(1)
   .max(500);
-
-type RawSheetsInput = z.infer<typeof RawSheetsSchema>;
-
-export interface RepairPatch {
-  sheet: string;
-  rowNumber: number;
-  field: string;
-  /** Read from the uploaded rows, never from the model. */
-  currentValue: string | number | boolean | null;
-  suggestedValue: string;
-  reason: string;
-}
-
-export interface RepairSuggestions {
-  /** For a person to approve. Nothing is applied automatically. */
-  patches: RepairPatch[];
-  /** Errors without a trustworthy suggestion, which need a person to fix. */
-  unresolvedErrors: ImportRowError[];
-}
 
 const RepairModelSchema = z.object({
   patches: z.array(z.object({
@@ -68,7 +44,7 @@ const INSTRUCTIONS = `You repair project plans that failed to import from Excel.
 /** Suggests fixes for a failed import. Callers must authorize the user first. */
 export async function suggestExcelRepairs(input: {
   projectId: string;
-  rawSheetsJson: RawSheetsInput;
+  rawSheetsJson: RawSheets;
   validationErrors: ImportRowError[];
 }): Promise<RepairSuggestions> {
   const sheets = parseInput(RawSheetsSchema, input.rawSheetsJson);
@@ -119,11 +95,11 @@ export async function suggestExcelRepairs(input: {
 
 const cellKey = (sheet: string, rowNumber: number | null, field: string | null) => `${sheet}|${rowNumber}|${field}`;
 
-const findCells = (sheets: RawSheetsInput, sheet: string, rowNumber: number) =>
+const findCells = (sheets: RawSheets, sheet: string, rowNumber: number) =>
   sheets[sheet]?.find((r) => r.rowNumber === rowNumber)?.cells;
 
 /** The defined codes of every sheet, by sheet key. The first column of a sheet defines its codes. */
-function knownCodes(sheets: RawSheetsInput): Map<string, string[]> {
+function knownCodes(sheets: RawSheets): Map<string, string[]> {
   return new Map(
     SHEETS.map(({ key, name, columns }) => [
       key,
@@ -135,7 +111,7 @@ function knownCodes(sheets: RawSheetsInput): Map<string, string[]> {
   );
 }
 
-function pickRows(sheets: RawSheetsInput, include: (sheet: string, rowNumber: number) => boolean, limit = Infinity) {
+function pickRows(sheets: RawSheets, include: (sheet: string, rowNumber: number) => boolean, limit = Infinity) {
   return Object.fromEntries(
     Object.entries(sheets).map(([sheet, rows]) => [sheet, rows.filter((r) => include(sheet, r.rowNumber)).slice(0, limit)]),
   );
@@ -144,7 +120,7 @@ function pickRows(sheets: RawSheetsInput, include: (sheet: string, rowNumber: nu
 /** Why a suggestion cannot be offered, or undefined if the new value would pass validation. */
 function findPatchProblem(
   { sheet, row_number: rowNumber, field, suggested_value: value }: ModelPatch,
-  sheets: RawSheetsInput,
+  sheets: RawSheets,
   errorCells: ReadonlySet<string>,
   codes: ReadonlyMap<string, string[]>,
   statuses: string[],

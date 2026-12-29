@@ -1,7 +1,13 @@
 import {
+  type AgentMessage,
+  type CoachResponse,
   type DependencyEdge,
   deriveDatesFromWaterfall,
+  type DraftWorkbook,
+  DraftWorkbookSchema,
   findDates,
+  type ImportResult,
+  type ImportRowError,
   type ProjectExcelWorkbook,
   type ScheduleCollision,
   scheduleSprints,
@@ -12,53 +18,18 @@ import { z } from "zod";
 import { parseInput } from "../errors.js";
 import {
   findWorkbookCycle,
-  type ImportResult,
   importWorkbook,
-  type ImportRowError,
   type RawWorkbook,
   SHEETS,
   validateWorkbook,
 } from "../services/excelIngestion.js";
-import { type AgentMessage, dataBlock, generateStructured, loadAgentContext } from "./runtime.js";
-
-// ---------------------------------------------------------------------------
-// Public shapes
-// ---------------------------------------------------------------------------
-
-const cell = z.union([z.string(), z.number(), z.boolean(), z.array(z.string()), z.null()]);
-const draftSheet = z.array(z.record(z.string(), cell)).max(5000).optional();
-
-/** A workbook in progress: the same sheets and columns as an import, but any cell may be missing. */
-export const DraftWorkbookSchema = z.strictObject({
-  milestones: draftSheet,
-  waterfall_tasks: draftSheet,
-  release_trains: draftSheet,
-  sprints: draftSheet,
-  work_items: draftSheet,
-});
-export type DraftWorkbook = z.infer<typeof DraftWorkbookSchema>;
+import { dataBlock, generateStructured, loadAgentContext } from "./runtime.js";
 
 export const ConversationHistorySchema = z
   .array(z.object({ role: z.enum(["user", "assistant"]), content: z.string().trim().min(1).max(20_000) }))
   .min(1)
   .max(200)
   .refine((messages) => messages.at(-1)?.role === "user", "The last message must be from the user");
-
-export interface CoachResponse {
-  assistantMessage: string;
-  updatedDraftWorkbook: DraftWorkbook;
-  /** Worked out by the backend from the draft, not claimed by the model. */
-  completenessChecklist: {
-    hasMilestones: boolean;
-    hasWaterfallTasks: boolean;
-    hasEpicsAndStories: boolean;
-    hasDependencies: boolean;
-    readyToCommit: boolean;
-  };
-  /** What still stops the draft from being committed. `rowNumber` counts from 1 within a sheet. */
-  draftIssues: ImportRowError[];
-  scheduleWarnings: ScheduleCollision[];
-}
 
 // ---------------------------------------------------------------------------
 // What the model returns. It has no calculated dates: the engine derives those.

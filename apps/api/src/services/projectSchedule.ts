@@ -9,14 +9,18 @@ import {
   waterfallTasks,
   workItems,
 } from "@hybrid-pm/db";
-import { calculateCriticalPath, deriveDatesFromWaterfall, type ScheduleCollision } from "@hybrid-pm/shared";
+import { calculateCriticalPath, deriveDatesFromWaterfall, type ScheduleCollision, type ScheduleWarning } from "@hybrid-pm/shared";
 import type { ProjectScope } from "./projectGovernance.js";
 
-/** A collision described with the project's own codes instead of database ids. */
-export type ScheduleWarning = Omit<ScheduleCollision, "entityId" | "limitId"> & {
-  entityCode: string;
-  limitCode: string;
-};
+/** Swaps the database ids in collisions for project codes. */
+export function describeCollisions(collisions: ScheduleCollision[], codeOf: (id: string) => string): ScheduleWarning[] {
+  return collisions.map(({ entityId, limitId, message, ...rest }) => ({
+    ...rest,
+    entityCode: codeOf(entityId),
+    limitCode: codeOf(limitId),
+    message: message.replace(entityId, () => codeOf(entityId)).replace(limitId, () => codeOf(limitId)),
+  }));
+}
 
 /**
  * Recalculates every engine-owned column for the whole project, because new rows can change the
@@ -60,12 +64,7 @@ export async function recalculateProjectSchedule(tx: Transaction, scope: Project
     [...milestoneRows, ...taskRows, ...sprintRows, ...itemRows].map((row) => [row.id, row.externalCode]),
   );
   const codeOf = (id: string) => codeById.get(id) ?? id;
-  const warnings = derived.collisions.map(({ entityId, limitId, message, ...rest }): ScheduleWarning => ({
-    ...rest,
-    entityCode: codeOf(entityId),
-    limitCode: codeOf(limitId),
-    message: message.replace(entityId, () => codeOf(entityId)).replace(limitId, () => codeOf(limitId)),
-  }));
+  const warnings = describeCollisions(derived.collisions, codeOf);
 
   return { projectDurationDays: cpm.projectDurationDays, criticalPath: cpm.criticalPath.map(codeOf), warnings };
 }

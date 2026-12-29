@@ -1,6 +1,7 @@
 /** What every agent shares: model routing, PII redaction, structured output and error handling. */
 import { and, db, eq, projectMembers, projects, systemModelRegistry, users } from "@hybrid-pm/db";
 import {
+  type AgentMessage,
   type AiCapability,
   createRedactor,
   ModelRoutingError,
@@ -21,11 +22,6 @@ export interface AgentContext {
   model: LanguageModel;
   maxOutputTokens: number;
   redactor: Redactor | null;
-}
-
-export interface AgentMessage {
-  role: "user" | "assistant";
-  content: string;
 }
 
 /** Loads the project and the model its AI config assigns to `capability`. */

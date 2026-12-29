@@ -5,3 +5,5 @@ dist
 .env.local
 .turbo
 *.log
+next-env.d.ts
+*.tsbuildinfo

@@ -1,15 +1,31 @@
-import { dependencies, db, and, eq, milestones, releaseTrains, sprints, waterfallTasks, workItems } from "@hybrid-pm/db";
+import {
+  and,
+  type Database,
+  db,
+  dependencies,
+  eq,
+  milestones,
+  projects,
+  releaseTrains,
+  sprints,
+  type Transaction,
+  waterfallTasks,
+  workItems,
+} from "@hybrid-pm/db";
 import {
   calculateWsjf,
   type DependencyEdge,
   deriveDatesFromWaterfall,
   detectDependencyCycles,
-  type ScheduleCollision,
+  type ReleaseTrainPlan,
+  type ReleaseTrainProposal,
   scheduleSprints,
+  type ScheduleWarning,
 } from "@hybrid-pm/shared";
 import { z } from "zod";
 import { ServiceError } from "../errors.js";
 import type { ProjectScope } from "../services/projectGovernance.js";
+import { recalculateProjectSchedule } from "../services/projectSchedule.js";
 import { dataBlock, doneStatus, generateStructured, loadAgentContext } from "./runtime.js";
 
 const score = z.number().describe("Relative score from 1 to 10");
@@ -49,53 +65,13 @@ const INSTRUCTIONS = `You are a SAFe release planner. Propose Agile Release Trai
 - Reuse existing trains and sprints by their code where they fit. New trains continue the ART-1 numbering and new sprints the SPR-1 numbering.
 - Do not state or work out calendar dates. The system calculates them and checks them against the milestones.`;
 
-export interface ReleaseTrainProposal {
-  summary: string;
-  /** Highest WSJF first. */
-  releaseTrains: {
-    code: string;
-    name: string;
-    customerValueObjective: string;
-    milestoneCode: string;
-    wsjfScore: number;
-    wsjfInputs: { businessValue: number; timeCriticality: number; riskReduction: number; jobSize: number };
-    isNew: boolean;
-  }[];
-  sprints: {
-    code: string;
-    name: string;
-    releaseTrainCode: string;
-    waterfallTaskCode: string;
-    milestoneCode: string;
-    startDate: string;
-    endDate: string;
-    isNew: boolean;
-  }[];
-  assignments: {
-    workItemCode: string;
-    releaseTrainCode: string;
-    sprintCode: string | null;
-    derivedStartDate: string | null;
-    derivedDueDate: string | null;
-  }[];
-  unassignedWorkItemCodes: string[];
-  milestones: { code: string; plannedDate: string; derivedCompletionDate: string | null; isPaidDeliverable: boolean }[];
-  /** Everything that would overrun its waterfall task or milestone. Ids are project codes. */
-  scheduleWarnings: ScheduleCollision[];
-  /** Items planned to start before something that blocks them. */
-  sequenceWarnings: string[];
-  /** A circular dependency among existing items, or among the proposed trains, as a path of codes. */
-  dependencyCycle: string[] | null;
-  releaseTrainCycle: string[] | null;
-}
-
 /**
  * Proposes release trains and sprints without saving anything. Dates, WSJF and warnings come from
  * the engine. Callers must authorize the user first.
  */
 export async function proposeReleaseTrainsAndSprints({ projectId }: { projectId: string }): Promise<ReleaseTrainProposal> {
   const context = await loadAgentContext(projectId, "planning_auditor");
-  const plan = await loadPlan(context.scope);
+  const plan = await loadPlan(db, context.scope);
   const done = doneStatus(context.project);
   const openItems = plan.items.filter((i) => i.status !== done);
   if (plan.tasks.length === 0 || openItems.length === 0) {
@@ -139,20 +115,124 @@ export async function proposeReleaseTrainsAndSprints({ projectId }: { projectId:
   return evaluateProposal(output, plan, context.project.sprintCadenceDays, openItems.map((i) => i.externalCode));
 }
 
+/**
+ * Saves a reviewed proposal in one transaction, then recalculates the schedule. The proposal is
+ * checked again and its dates are recalculated: if they differ from the ones that were reviewed,
+ * nothing is saved. Existing sprints keep their dates. Callers must authorize the user first.
+ */
+export async function applyReleaseTrainPlan(input: {
+  projectId: string;
+  plan: ReleaseTrainPlan;
+}): Promise<{ releaseTrains: number; sprints: number; workItems: number; scheduleWarnings: ScheduleWarning[] }> {
+  const output: PlannerOutput = {
+    summary: "",
+    release_trains: input.plan.releaseTrains.map(({ wsjfInputs: scores, ...t }) => ({
+      release_train_code: t.code, name: t.name, customer_value_objective: t.customerValueObjective,
+      milestone_code: t.milestoneCode, business_value: scores.businessValue, time_criticality: scores.timeCriticality,
+      risk_reduction: scores.riskReduction, job_size: scores.jobSize,
+    })),
+    sprints: input.plan.sprints.map((s) => ({
+      sprint_code: s.code, name: s.name, release_train_code: s.releaseTrainCode, waterfall_task_code: s.waterfallTaskCode,
+    })),
+    assignments: input.plan.assignments.map((a) => ({
+      work_item_code: a.workItemCode, release_train_code: a.releaseTrainCode, sprint_code: a.sprintCode,
+    })),
+  };
+
+  return db.transaction(async (tx) => {
+    const [project] = await tx.select().from(projects).where(eq(projects.id, input.projectId)).for("update");
+    if (!project) throw new ServiceError(404, "project_not_found", "Project not found");
+    const scope = { organizationId: project.organizationId, projectId: project.id };
+    const plan = await loadPlan(tx, scope);
+    const done = doneStatus(project);
+    const openCodes = plan.items.filter((i) => i.status !== done).map((i) => i.externalCode);
+
+    const problems = findProposalProblems(output, plan, new Set(openCodes));
+    if (problems.length > 0) {
+      throw new ServiceError(409, "plan_out_of_date", `The plan no longer fits the project: ${problems.slice(0, 5).join("; ")}`);
+    }
+    const evaluated = evaluateProposal(output, plan, project.sprintCadenceDays, openCodes);
+    const moved = evaluated.sprints.filter((s, i) => {
+      const reviewed = input.plan.sprints[i];
+      return s.startDate !== reviewed?.startDate || s.endDate !== reviewed.endDate;
+    });
+    if (moved.length > 0) {
+      const codes = moved.map((s) => s.code).join(", ");
+      throw new ServiceError(409, "plan_out_of_date", `The project changed since this plan was made, which moves ${codes}. Ask for a new plan`);
+    }
+
+    const idByCode = (rows: { id: string; externalCode: string }[]) => new Map(rows.map((r) => [r.externalCode, r.id]));
+    const milestoneIds = idByCode(plan.milestones);
+    const taskIds = idByCode(plan.tasks);
+    const itemIds = idByCode(plan.items);
+    const trainIds = new Map<string, string>();
+    const sprintIds = new Map<string, string>();
+    for (const t of evaluated.releaseTrains) {
+      const values = {
+        name: t.name,
+        customerValueObjective: t.customerValueObjective,
+        wsjfScore: t.wsjfScore.toFixed(2),
+        targetMilestoneId: milestoneIds.get(t.milestoneCode) ?? null,
+      };
+      const [saved] = await tx
+        .insert(releaseTrains)
+        .values({ ...scope, externalCode: t.code, ...values })
+        .onConflictDoUpdate({ target: [releaseTrains.projectId, releaseTrains.externalCode], set: values })
+        .returning({ id: releaseTrains.id });
+      if (saved) trainIds.set(t.code, saved.id);
+    }
+    for (const s of evaluated.sprints) {
+      const values = {
+        name: s.name,
+        releaseTrainId: trainIds.get(s.releaseTrainCode) ?? null,
+        waterfallTaskId: taskIds.get(s.waterfallTaskCode) ?? null,
+      };
+      const [saved] = await tx
+        .insert(sprints)
+        .values({ ...scope, externalCode: s.code, startDate: s.startDate, endDate: s.endDate, ...values })
+        .onConflictDoUpdate({ target: [sprints.projectId, sprints.externalCode], set: values })
+        .returning({ id: sprints.id });
+      if (saved) sprintIds.set(s.code, saved.id);
+    }
+    for (const a of evaluated.assignments) {
+      await tx
+        .update(workItems)
+        .set({
+          releaseTrainId: trainIds.get(a.releaseTrainCode) ?? null,
+          sprintId: a.sprintCode === null ? null : sprintIds.get(a.sprintCode) ?? null,
+        })
+        .where(
+          and(
+            eq(workItems.id, itemIds.get(a.workItemCode) ?? ""),
+            eq(workItems.organizationId, scope.organizationId),
+            eq(workItems.projectId, scope.projectId),
+          ),
+        );
+    }
+    const { warnings } = await recalculateProjectSchedule(tx, scope);
+    return {
+      releaseTrains: evaluated.releaseTrains.length,
+      sprints: evaluated.sprints.length,
+      workItems: evaluated.assignments.length,
+      scheduleWarnings: warnings,
+    };
+  });
+}
+
 type Plan = Awaited<ReturnType<typeof loadPlan>>;
 
-async function loadPlan({ organizationId, projectId }: ProjectScope) {
+async function loadPlan(executor: Database | Transaction, { organizationId, projectId }: ProjectScope) {
   const inProject = (
     table: typeof milestones | typeof waterfallTasks | typeof releaseTrains | typeof sprints | typeof workItems | typeof dependencies,
   ) => and(eq(table.organizationId, organizationId), eq(table.projectId, projectId));
-  const [milestoneRows, taskRows, trainRows, sprintRows, itemRows, dependencyRows] = await Promise.all([
-    db.select().from(milestones).where(inProject(milestones)),
-    db.select().from(waterfallTasks).where(inProject(waterfallTasks)),
-    db.select().from(releaseTrains).where(inProject(releaseTrains)),
-    db.select().from(sprints).where(inProject(sprints)).orderBy(sprints.startDate),
-    db.select().from(workItems).where(inProject(workItems)),
-    db.select().from(dependencies).where(inProject(dependencies)),
-  ]);
+  const [milestoneRows, taskRows, trainRows, sprintRows, itemRows, dependencyRows] = [
+    await executor.select().from(milestones).where(inProject(milestones)),
+    await executor.select().from(waterfallTasks).where(inProject(waterfallTasks)),
+    await executor.select().from(releaseTrains).where(inProject(releaseTrains)),
+    await executor.select().from(sprints).where(inProject(sprints)).orderBy(sprints.startDate),
+    await executor.select().from(workItems).where(inProject(workItems)),
+    await executor.select().from(dependencies).where(inProject(dependencies)),
+  ];
   const codes = new Map(
     [...milestoneRows, ...taskRows, ...trainRows, ...sprintRows, ...itemRows].map((r) => [r.id, r.externalCode]),
   );

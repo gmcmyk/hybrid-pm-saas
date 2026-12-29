@@ -15,6 +15,7 @@ import {
   workItems,
 } from "@hybrid-pm/db";
 import {
+  type ApprovedPatch,
   calculateCriticalPath,
   DependencyCycleError,
   type DependencyEdge,
@@ -25,17 +26,22 @@ import {
   ExcelSprintRowSchema,
   ExcelWaterfallTaskRowSchema,
   ExcelWorkItemRowSchema,
+  type ImportFailure,
+  type ImportResult,
+  type ImportRowError,
   inclusiveDurationDays,
   type ProjectExcelWorkbook,
   ProjectExcelWorkbookSchema,
+  type RawSheets,
   toIsoDate,
+  UNREADABLE_CELL,
   WorkItemTypeSchema,
 } from "@hybrid-pm/shared";
 import ExcelJS from "exceljs";
 import type { z } from "zod";
 import { ServiceError } from "../errors.js";
 import type { ProjectScope } from "./projectGovernance.js";
-import { recalculateProjectSchedule, type ScheduleWarning } from "./projectSchedule.js";
+import { recalculateProjectSchedule } from "./projectSchedule.js";
 
 export const TEMPLATE_FILE_NAME = "Project_Import_Template.xlsx";
 
@@ -185,41 +191,6 @@ export async function generateExcelTemplateBuffer(): Promise<Buffer> {
 // Parsing and validation. Nothing here touches the database.
 // ---------------------------------------------------------------------------
 
-export interface ImportRowError {
-  sheet: string;
-  /** The row as numbered in Excel, or null if the problem is not in one row. */
-  rowNumber: number | null;
-  field: string | null;
-  message: string;
-}
-
-/** A workbook's data rows by sheet name, for the repair assistant. Cells hold what Excel held. */
-export type RawSheets = Record<string, { rowNumber: number; cells: Record<string, CellInput> }[]>;
-
-export type ImportFailure =
-  | { ok: false; reason: "validation"; errors: ImportRowError[]; rawSheets?: RawSheets }
-  | { ok: false; reason: "dependency_cycle"; cyclePath: string[]; message: string };
-
-export interface ImportSuccess {
-  ok: true;
-  imported: {
-    milestones: number;
-    waterfallTasks: number;
-    releaseTrains: number;
-    sprints: number;
-    workItems: number;
-    dependencies: number;
-  };
-  /** Codes of the critical tasks across the whole project, in execution order. */
-  criticalPath: string[];
-  projectDurationDays: number;
-  scheduleWarnings: ScheduleWarning[];
-  /** Rows that were imported without the assignee they named. */
-  assigneeWarnings: ImportRowError[];
-}
-
-export type ImportResult = ImportSuccess | ImportFailure;
-
 export type RawWorkbook = Record<SheetKey, Record<string, unknown>[]>;
 
 interface ParsedWorkbook {
@@ -304,10 +275,11 @@ async function parseWorkbook(fileBuffer: Buffer): Promise<(ParsedWorkbook & { ra
           cells[column] = normalizeCell(row.getCell(columnNumber).value);
         } catch (error) {
           if (!(error instanceof CellError)) throw error;
+          cells[column] = UNREADABLE_CELL;
           cellErrors.push({ sheet: name, rowNumber, field: column, message: error.message });
         }
       }
-      if (cellErrors.length === 0 && Object.values(cells).every((v) => v === undefined)) return;
+      if (Object.values(cells).every((v) => v === undefined)) return;
       errors.push(...cellErrors);
       raw[key].push(cells);
       rowNumbers[key].push(rowNumber);
@@ -444,6 +416,48 @@ export async function parseAndImportExcelWorkbook(input: {
   if ("ok" in parsed) return parsed;
   const { rawSheets, ...workbook } = parsed;
   const result = await importWorkbook(input.projectId, workbook);
+  return !result.ok && result.reason === "validation" ? { ...result, rawSheets } : result;
+}
+
+/** Applies approved changes to the rows of a failed import, then imports them with the same checks. */
+export async function importRepairedSheets(input: {
+  projectId: string;
+  rawSheets: RawSheets;
+  patches: ApprovedPatch[];
+}): Promise<ImportResult> {
+  const rawSheets = structuredClone(input.rawSheets);
+  for (const { sheet, rowNumber, field, suggestedValue } of input.patches) {
+    const row = rawSheets[sheet]?.find((r) => r.rowNumber === rowNumber);
+    const isColumn = SHEETS.some((s) => s.name === sheet && s.columns.includes(field));
+    if (!row || !isColumn) throw new ServiceError(400, "unknown_cell", `No cell ${sheet} row ${rowNumber}, ${field}`);
+    row.cells[field] = suggestedValue;
+  }
+
+  const errors: ImportRowError[] = [];
+  const rowsOf = (key: SheetKey) => rawSheets[sheetName(key)] ?? [];
+  for (const { key, name, columns } of SHEETS) {
+    if (!rawSheets[name]) errors.push({ sheet: name, rowNumber: null, field: null, message: `Sheet "${name}" is missing` });
+    for (const { rowNumber, cells } of rowsOf(key)) {
+      for (const column of columns) {
+        if (cells[column] !== UNREADABLE_CELL) continue;
+        errors.push({ sheet: name, rowNumber, field: column, message: "The cell could not be read. Enter a value" });
+      }
+    }
+  }
+  const bySheet = <T>(pick: (key: SheetKey) => T): Record<SheetKey, T> => ({
+    milestones: pick("milestones"),
+    waterfall_tasks: pick("waterfall_tasks"),
+    release_trains: pick("release_trains"),
+    sprints: pick("sprints"),
+    work_items: pick("work_items"),
+  });
+  const parsed = validateWorkbook(
+    bySheet((key) => rowsOf(key).map((r) => r.cells)),
+    bySheet((key) => rowsOf(key).map((r) => r.rowNumber)),
+    errors,
+  );
+  if ("ok" in parsed) return { ...parsed, rawSheets };
+  const result = await importWorkbook(input.projectId, parsed);
   return !result.ok && result.reason === "validation" ? { ...result, rawSheets } : result;
 }
 

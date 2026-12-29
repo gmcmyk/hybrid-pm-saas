@@ -1,9 +1,10 @@
 import { pool } from "@hybrid-pm/db"; // Also loads the root .env.
 import { buildApp } from "./app.js";
 
-const allowDevAuth = process.env.ALLOW_DEV_AUTH === "true";
+// `pnpm dev` passes --dev-auth, so the role switcher works before Clerk is configured.
+const allowDevAuth = process.env.ALLOW_DEV_AUTH === "true" || process.argv.includes("--dev-auth");
 if (allowDevAuth && process.env.NODE_ENV === "production") {
-  throw new Error("ALLOW_DEV_AUTH lets callers act as any user and must not be set in production");
+  throw new Error("Dev auth lets callers act as any user and must not be set in production");
 }
 
 const app = await buildApp({

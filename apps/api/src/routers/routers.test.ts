@@ -1,0 +1,198 @@
+import { db, eq, pool, sprints, systemModelRegistry, systemTemplates, users, workItems } from "@hybrid-pm/db";
+import type {
+  CurrentUser, DailyBriefing, ImportResult, ProjectSettings, RawSheets, ReleaseTrainPlan, SysadminOverview, Workspace,
+} from "@hybrid-pm/shared";
+import type { FastifyInstance } from "fastify";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { buildApp } from "../app.js";
+import { seedDemoProject } from "../services/demoProject.js";
+
+// No test here may reach a real provider, whatever keys .env holds.
+vi.mock("../services/aiClient.js", async () => {
+  const { MockLanguageModelV4 } = await import("ai/test");
+  return {
+    SUPPORTED_PROVIDERS: ["anthropic", "openai"],
+    createAiModelClient: () => new MockLanguageModelV4({ doGenerate: async () => { throw new Error("offline"); } }),
+  };
+});
+
+const TODAY = "2027-03-01";
+let app: FastifyInstance;
+let sysadminId: string;
+let people: CurrentUser[];
+let projectId: string;
+
+const as = (role: string) => people.find((p) => p.memberships.some((m) => m.roleKey === role))!;
+async function call<T>(method: "GET" | "POST" | "PUT" | "PATCH", url: string, userId: string, payload?: object) {
+  const response = await app.inject({ method, url, headers: { "x-user-id": userId }, ...(payload && { payload }) });
+  return { status: response.statusCode, body: (response.body ? response.json() : null) as T };
+}
+const workspace = async (role = "project_admin") =>
+  (await call<Workspace>("GET", `/api/projects/${projectId}/workspace`, as(role).id)).body;
+
+beforeAll(async () => {
+  const { rows } = await pool.query("select current_database() as name");
+  if (!rows[0].name.startsWith("hybrid_pm_test_")) throw new Error(`Refusing to test on "${rows[0].name}"`);
+  const [sys] = await db.insert(users).values({ email: "sys@test.local", name: "Sys", isSystemAdmin: true }).returning();
+  sysadminId = sys!.id;
+  const tiers = ["fast_tier", "reasoning_tier", "frontier_tier"] as const;
+  await db.insert(systemModelRegistry).values(tiers.map((tierKey) => ({ tierKey, provider: "anthropic", modelId: `m-${tierKey}`, isDefault: true })));
+  const role = (key: string, permissions: string[], isProjectAdmin = false) => ({ key, name: key, permissions, isProjectAdmin });
+  const routing = { ingestion_validation: "fast_tier", project_architect: "frontier_tier", planning_auditor: "reasoning_tier", daily_assistant: "fast_tier" };
+  await db.insert(systemTemplates).values([
+    { type: "roles", key: "default", name: "Roles", isDefault: true, configJson: { roles: [
+      role("project_admin", ["project:configure", "plan:edit", "project:view"], true),
+      role("project_manager", ["plan:edit", "backlog:edit", "work_items:edit", "project:view"]),
+      role("product_owner", ["backlog:edit", "work_items:edit", "project:view"]),
+      role("developer", ["work_items:edit", "project:view"]),
+    ] } },
+    { type: "kanban", key: "default", name: "Kanban", isDefault: true, configJson: { columns: [{ key: "todo", name: "To Do" }] } },
+    { type: "methodology", key: "default", name: "Hybrid", isDefault: true, configJson: { approach: "hybrid", planningLayers: ["waterfall"] } },
+    { type: "ai_preset", key: "balanced", name: "Balanced", isDefault: true, configJson: { preset: "balanced", routing, guardrails: { allowByok: false, redactPiiBeforeLlm: true } } },
+  ]);
+  expect(await seedDemoProject(TODAY)).toBe("created");
+  expect(await seedDemoProject(TODAY)).toBe("exists");
+  app = await buildApp({ allowDevAuth: true });
+  people = (await app.inject("/api/dev/users")).json();
+  projectId = as("project_admin").memberships[0]!.projectId;
+});
+afterAll(async () => {
+  await app.close();
+  await pool.end();
+});
+
+describe("people", () => {
+  it("lists users for the role switcher only when dev auth is on", async () => {
+    expect(people.map((p) => p.memberships[0]?.roleKey)).toEqual(
+      [undefined, "project_admin", "project_manager", "product_owner", "developer", "developer"],
+    );
+    const locked = await buildApp({ allowDevAuth: false });
+    expect((await locked.inject("/api/dev/users")).statusCode).toBe(404);
+    await locked.close();
+    expect((await call<CurrentUser>("GET", "/api/me", as("developer").id)).body).toEqual(as("developer"));
+  });
+});
+
+describe("system administration", () => {
+  it("shows the overview, adds people and changes a tier's model", async () => {
+    const { body } = await call<SysadminOverview>("GET", "/api/sysadmin/overview", sysadminId);
+    expect(body.organizations[0]!.projects).toMatchObject([{ code: "PORTAL", admins: ["Maya Okafor"], memberCount: 5 }]);
+    expect(body.models.map((m) => m.tierKey)).toEqual(["fast_tier", "reasoning_tier", "frontier_tier"]);
+    expect((await call("GET", "/api/sysadmin/overview", as("project_admin").id)).status).toBe(403);
+
+    const person = { name: "New", email: "New@test.local" };
+    expect(await call("POST", "/api/sysadmin/users", sysadminId, person)).toMatchObject({ status: 201, body: { email: "new@test.local" } });
+    expect((await call("POST", "/api/sysadmin/users", sysadminId, person)).status).toBe(409);
+
+    const setModel = (provider: string, modelId: string) =>
+      call("PUT", "/api/sysadmin/models/fast_tier", sysadminId, { provider, modelId, maxTokens: 4096 });
+    expect((await setModel("openai", "other")).status).toBe(200);
+    expect((await setModel("anthropic", "m-fast_tier")).status).toBe(200);
+    expect((await setModel("nope", "x")).status).toBe(400);
+    const rows = await db.select().from(systemModelRegistry).where(eq(systemModelRegistry.tierKey, "fast_tier"));
+    expect(rows.filter((r) => r.isDefault)).toMatchObject([{ modelId: "m-fast_tier", maxTokens: 4096 }]);
+    expect(rows).toHaveLength(2);
+  });
+});
+
+describe("workspace", () => {
+  it("returns the plan with impact badges, links and collisions", async () => {
+    const plan = await workspace();
+    expect(plan.tasks.filter((t) => t.isCriticalPath).map((t) => t.code)).toEqual(["WF-1", "WF-2", "WF-4"]);
+    expect(plan.releaseTrains.map((t) => t.code)).toEqual(["ART-1", "ART-2", "ART-3"]);
+    expect(plan.workItems.find((i) => i.code === "US-1")!.milestoneImpact).toContain("Blocks Paid Deliverable MS-2");
+    expect(plan.workItems.find((i) => i.code === "SPK-1")!.milestoneImpact).toEqual([]);
+    expect(plan.workItems.find((i) => i.code === "TSK-3")!.milestoneImpact).toEqual([]);
+    expect(plan.links).toContainEqual({
+      sourceCode: "TSK-1", sourceType: "work_item", targetCode: "US-1", targetType: "work_item", relationType: "blocks",
+    });
+    expect(plan.scheduleWarnings).toContainEqual(expect.objectContaining({ entityCode: "SPR-4", limitCode: "WF-2", overrunDays: 2 }));
+    expect(plan.milestones.find((m) => m.code === "MS-2")!.paymentAmount).toBe(40000);
+    expect((await workspace("developer")).milestones.every((m) => m.paymentAmount === null)).toBe(true);
+    expect((await call("GET", `/api/projects/${projectId}/workspace`, sysadminId)).status).toBe(403);
+  });
+
+  it("moves work items between the project's own columns", async () => {
+    const item = (await workspace()).workItems.find((i) => i.code === "US-3")!;
+    const url = `/api/projects/${projectId}/work-items/${item.id}`;
+    expect((await call("PATCH", url, as("developer").id, { status: "in_progress" })).status).toBe(204);
+    expect((await workspace()).workItems.find((i) => i.code === "US-3")!.status).toBe("in_progress");
+    expect((await call("PATCH", url, as("developer").id, { status: "todo" })).status).toBe(400);
+  });
+
+  it("still gives a useful briefing when the AI is unavailable", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { memberId } = as("developer").memberships[0]!;
+    const { status, body } = await call<DailyBriefing>("GET", `/api/projects/${projectId}/members/${memberId}/daily-triage`, as("developer").id);
+    log.mockRestore();
+    expect(status).toBe(200);
+    expect(body.aiGenerated).toBe(false);
+    expect(body.topPriorities[0]!.milestoneImpact).toContain("Blocks Paid Deliverable MS-2");
+    expect(body.standupSummary.today).toMatch(/^Working on /);
+  });
+});
+
+describe("settings", () => {
+  it("lets only the Project Admin read and change them", async () => {
+    const base = `/api/projects/${projectId}`;
+    const admin = as("project_admin").id;
+    const { body } = await call<ProjectSettings>("GET", `${base}/settings`, admin);
+    expect(body).toMatchObject({ sprintCadenceDays: 14, aiConfig: { preset: "balanced" }, aiPresets: [{ key: "balanced" }] });
+    expect((await call("GET", `${base}/settings`, as("project_manager").id)).status).toBe(403);
+    expect((await call("PATCH", `${base}/sprint-cadence`, as("project_manager").id, { sprintCadenceDays: 7 })).status).toBe(403);
+    expect((await call("PATCH", `${base}/sprint-cadence`, admin, { sprintCadenceDays: 0 })).status).toBe(400);
+
+    const developer = body.roles.find((r) => r.key === "developer")!;
+    const member = body.members.find((m) => m.name === "Ingrid Solberg")!;
+    expect((await call("PATCH", `${base}/roles/${developer.id}`, admin, { permissions: ["project:view", "work_items:edit"] })).status).toBe(200);
+    expect(await call("POST", `${base}/members/${member.id}/block`, admin, {})).toMatchObject({ status: 200, body: { status: "blocked" } });
+    const update = { email: member.email, projectRoleId: member.roleId, status: "active" };
+    expect(await call("PUT", `${base}/members`, admin, update)).toMatchObject({ status: 200, body: { id: member.id, status: "active" } });
+    expect((await call("PATCH", `${base}/kanban`, admin, { columns: [{ key: "only", name: "Only" }] })).status).toBe(409);
+  });
+});
+
+describe("saving what the agents suggest", () => {
+  it("imports repaired sheets, but never treats an unreadable cell as blank", async () => {
+    const rawSheetsJson: RawSheets = {
+      "1_Milestones": [{ rowNumber: 2, cells: { milestone_code: "X-1", name: "Extra", planned_date: "2027-09-01", payment_amount: "#UNREADABLE" } }],
+      "2_Waterfall_Tasks": [{ rowNumber: 5, cells: { waterfall_task_code: "X-2", name: "Extra", milestone_code: "X1", planned_start: "2027-08-01", planned_end: "2027-08-10" } }],
+      "3_Release_Trains": [], "4_Sprints": [], "5_Agile_Work_Items": [],
+    };
+    const apply = (patches: object[], user = as("project_manager").id) =>
+      call<ImportResult>("POST", `/api/projects/${projectId}/agents/excel/apply-repairs`, user, { rawSheetsJson, patches });
+    const link = { sheet: "2_Waterfall_Tasks", rowNumber: 5, field: "milestone_code", suggestedValue: "X-1" };
+    const amount = { sheet: "1_Milestones", rowNumber: 2, field: "payment_amount", suggestedValue: "900" };
+
+    expect(await apply([link])).toMatchObject({ status: 422, body: { errors: [{ rowNumber: 2, field: "payment_amount" }] } });
+    expect((await apply([{ ...link, rowNumber: 99 }])).status).toBe(400);
+    expect((await apply([link, amount], as("product_owner").id)).status).toBe(403);
+    expect(await apply([link, amount])).toMatchObject({ status: 201, body: { ok: true, imported: { milestones: 1, waterfallTasks: 1 } } });
+    expect((await workspace()).milestones.find((m) => m.code === "X-1")!.paymentAmount).toBe(900);
+  });
+
+  it("saves a reviewed release train plan, unless its dates have moved", async () => {
+    const plan = (startDate: string, endDate: string): ReleaseTrainPlan => ({
+      releaseTrains: [{
+        code: "ART-9", name: "Fast lane", customerValueObjective: "Value", milestoneCode: "MS-3",
+        wsjfInputs: { businessValue: 9, timeCriticality: 9, riskReduction: 6, jobSize: 2 },
+      }],
+      sprints: [{ code: "SPR-9", name: "Sprint 9", releaseTrainCode: "ART-9", waterfallTaskCode: "WF-5", startDate, endDate }],
+      assignments: [{ workItemCode: "US-6", releaseTrainCode: "ART-9", sprintCode: "SPR-9" }],
+    });
+    const apply = (body: ReleaseTrainPlan, role = "product_owner") =>
+      call("POST", `/api/projects/${projectId}/agents/planning/apply-trains`, as(role).id, body);
+
+    expect((await apply(plan("2027-03-11", "2027-03-24"), "developer")).status).toBe(403);
+    expect(await apply(plan("2027-03-12", "2027-03-25"))).toMatchObject({ status: 409, body: { error: "plan_out_of_date" } });
+    expect(await db.select().from(sprints).where(eq(sprints.externalCode, "SPR-9"))).toEqual([]);
+
+    expect(await apply(plan("2027-03-11", "2027-03-24"))).toMatchObject({ status: 200, body: { releaseTrains: 1, sprints: 1, workItems: 1 } });
+    const saved = await workspace();
+    expect(saved.releaseTrains[0]).toMatchObject({ code: "ART-9", wsjfScore: 12, milestoneCode: "MS-3" });
+    const [item] = await db.select().from(workItems).where(eq(workItems.externalCode, "US-6"));
+    expect(item).toMatchObject({ derivedStartDate: "2027-03-11", derivedDueDate: "2027-03-24" });
+    // Applying the same plan again changes nothing.
+    expect((await apply(plan("2027-03-11", "2027-03-24"))).status).toBe(200);
+  });
+});
