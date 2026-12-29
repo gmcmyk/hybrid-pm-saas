@@ -4,6 +4,7 @@ import { ProjectAiConfigPatchSchema } from "@hybrid-pm/shared";
 import Fastify, { type FastifyRequest } from "fastify";
 import { z } from "zod";
 import { parseInput, ServiceError } from "./errors.js";
+import { agentsRouter } from "./routers/agents.router.js";
 import { generateExcelTemplateBuffer, parseAndImportExcelWorkbook, TEMPLATE_FILE_NAME } from "./services/excelIngestion.js";
 import { requireProjectPermission, updateProjectAiConfig } from "./services/projectGovernance.js";
 import { provisionProject } from "./services/projectProvisioner.js";
@@ -58,8 +59,8 @@ export async function buildApp({ allowDevAuth, webOrigin, logger = false }: AppO
 
   app.setErrorHandler((error: Error & { statusCode?: number; code?: string }, request, reply) => {
     const status = error.statusCode ?? 500;
-    if (status < 500) return reply.status(status).send({ error: error.code ?? "bad_request", message: error.message });
-    request.log.error(error);
+    if (status >= 500) request.log.error(error);
+    if (status < 500 || error instanceof ServiceError) return reply.status(status).send({ error: error.code ?? "bad_request", message: error.message });
     return reply.status(500).send({ error: "internal_error", message: "Something went wrong" });
   });
 
@@ -100,6 +101,8 @@ export async function buildApp({ allowDevAuth, webOrigin, logger = false }: AppO
     const aiConfig = parseInput(ProjectAiConfigPatchSchema, request.body);
     return updateProjectAiConfig({ actingUserId, projectId, aiConfig });
   });
+
+  await app.register(agentsRouter, { authenticate });
 
   return app;
 }

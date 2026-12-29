@@ -41,6 +41,7 @@ type Member = typeof projectMembers.$inferSelect;
 async function requireActiveMember(executor: Database | Transaction, { actingUserId, projectId }: AdminAction) {
   const [member] = await executor
     .select({
+      memberId: projectMembers.id,
       organizationId: projectMembers.organizationId,
       projectId: projectMembers.projectId,
       isProjectAdmin: projectRoles.isProjectAdmin,
@@ -66,12 +67,12 @@ async function requireActiveMember(executor: Database | Transaction, { actingUse
 export async function requireProjectPermission(
   action: AdminAction,
   permission: ProjectPermission,
-): Promise<ProjectScope> {
-  const { organizationId, projectId, isProjectAdmin, permissions } = await requireActiveMember(db, action);
+): Promise<ProjectScope & { memberId: string; isProjectAdmin: boolean }> {
+  const { memberId, organizationId, projectId, isProjectAdmin, permissions } = await requireActiveMember(db, action);
   if (!isProjectAdmin && !permissions.includes(permission)) {
     throw new ServiceError(403, "forbidden", `This requires the "${permission}" permission`);
   }
-  return { organizationId, projectId };
+  return { memberId, organizationId, projectId, isProjectAdmin };
 }
 
 /**

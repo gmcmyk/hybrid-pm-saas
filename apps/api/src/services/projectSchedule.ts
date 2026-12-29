@@ -36,24 +36,25 @@ export async function recalculateProjectSchedule(tx: Transaction, scope: Project
   const cpm = calculateCriticalPath(taskRows, edges);
   const derived = deriveDatesFromWaterfall(milestoneRows, taskRows, sprintRows, itemRows);
 
-  // One statement per table, with the rows sent as a single JSON parameter.
+  // One statement per table, with the rows sent as a single JSON parameter. Unchanged rows are
+  // skipped, so updated_at keeps meaning that something changed.
   const taskValues = cpm.tasks.map((t) => ({ id: t.id, critical: t.isCriticalPath }));
   await tx.execute(sql`
     update waterfall_tasks t set is_critical_path = v.critical, updated_at = now()
     from jsonb_to_recordset(${JSON.stringify(taskValues)}::jsonb) as v(id uuid, critical boolean)
-    where t.id = v.id and t.organization_id = ${organizationId} and t.project_id = ${projectId}`);
+    where t.id = v.id and t.is_critical_path is distinct from v.critical and t.organization_id = ${organizationId} and t.project_id = ${projectId}`);
 
   const itemValues = derived.workItems.map((w) => ({ id: w.id, start: w.derivedStartDate, due: w.derivedDueDate }));
   await tx.execute(sql`
     update work_items t set derived_start_date = v.start, derived_due_date = v.due, updated_at = now()
     from jsonb_to_recordset(${JSON.stringify(itemValues)}::jsonb) as v(id uuid, start date, due date)
-    where t.id = v.id and t.organization_id = ${organizationId} and t.project_id = ${projectId}`);
+    where t.id = v.id and (t.derived_start_date, t.derived_due_date) is distinct from (v.start, v.due) and t.organization_id = ${organizationId} and t.project_id = ${projectId}`);
 
   const milestoneValues = derived.milestones.map((m) => ({ id: m.id, completion: m.derivedCompletionDate }));
   await tx.execute(sql`
     update milestones t set derived_completion_date = v.completion, updated_at = now()
     from jsonb_to_recordset(${JSON.stringify(milestoneValues)}::jsonb) as v(id uuid, completion date)
-    where t.id = v.id and t.organization_id = ${organizationId} and t.project_id = ${projectId}`);
+    where t.id = v.id and t.derived_completion_date is distinct from v.completion and t.organization_id = ${organizationId} and t.project_id = ${projectId}`);
 
   const codeById = new Map(
     [...milestoneRows, ...taskRows, ...sprintRows, ...itemRows].map((row) => [row.id, row.externalCode]),

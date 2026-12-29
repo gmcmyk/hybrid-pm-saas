@@ -30,3 +30,36 @@ export function inclusiveDurationDays(start: string, end: string): number {
 export function toIsoDate(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
+
+export function addDays(date: string, days: number): string {
+  return toIsoDate(new Date((toDayNumber(date) + days) * MS_PER_DAY));
+}
+
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+const MONTH_NAME =
+  "(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)";
+const SEPARATOR = "[\\s,./-]+";
+
+/**
+ * Every full date written out in a text, as YYYY-MM-DD. An ambiguous date such as 03/04/2027
+ * gives both readings. Dates without a day or a four-digit year are not guessed.
+ */
+export function findDates(text: string): string[] {
+  const found = new Set<string>();
+  const add = (year = "", month: string | number = "", day = "") => {
+    const iso = `${year}-${String(month).padStart(2, "0")}-${day.padStart(2, "0")}`;
+    if (isIsoDate(iso)) found.add(iso);
+  };
+  const monthNumber = (name = "") => MONTHS.indexOf(name.slice(0, 3).toLowerCase()) + 1;
+
+  for (const [, y, m, d] of text.matchAll(/(?<!\d)(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?!\d)/g)) add(y, m, d);
+  for (const [, a, b, y] of text.matchAll(/(?<!\d)(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})(?!\d)/g)) {
+    add(y, b, a);
+    add(y, a, b);
+  }
+  const dayFirst = new RegExp(`(?<!\\d)(\\d{1,2})(?:st|nd|rd|th)?(?: of)?${SEPARATOR}${MONTH_NAME}${SEPARATOR}(\\d{4})(?!\\d)`, "gi");
+  for (const [, d, m, y] of text.matchAll(dayFirst)) add(y, monthNumber(m), d);
+  const monthFirst = new RegExp(`\\b${MONTH_NAME}${SEPARATOR}(\\d{1,2})(?:st|nd|rd|th)?${SEPARATOR}(\\d{4})(?!\\d)`, "gi");
+  for (const [, m, d, y] of text.matchAll(monthFirst)) add(y, monthNumber(m), d);
+  return [...found];
+}

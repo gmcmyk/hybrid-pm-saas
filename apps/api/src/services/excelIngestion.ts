@@ -32,6 +32,7 @@ import {
   WorkItemTypeSchema,
 } from "@hybrid-pm/shared";
 import ExcelJS from "exceljs";
+import type { z } from "zod";
 import { ServiceError } from "../errors.js";
 import type { ProjectScope } from "./projectGovernance.js";
 import { recalculateProjectSchedule, type ScheduleWarning } from "./projectSchedule.js";
@@ -44,6 +45,7 @@ type CellInput = string | number | boolean;
 interface SheetDefinition {
   key: SheetKey;
   name: string;
+  schema: z.ZodObject;
   /** Taken from the schema, so the template and the importer cannot drift apart. */
   columns: string[];
   example: Record<string, CellInput>;
@@ -53,6 +55,7 @@ export const SHEETS: readonly SheetDefinition[] = [
   {
     key: "milestones",
     name: "1_Milestones",
+    schema: ExcelMilestoneRowSchema,
     columns: Object.keys(ExcelMilestoneRowSchema.shape),
     example: {
       milestone_code: "M-001",
@@ -66,6 +69,7 @@ export const SHEETS: readonly SheetDefinition[] = [
   {
     key: "waterfall_tasks",
     name: "2_Waterfall_Tasks",
+    schema: ExcelWaterfallTaskRowSchema,
     columns: Object.keys(ExcelWaterfallTaskRowSchema.shape),
     example: {
       waterfall_task_code: "T-001",
@@ -79,6 +83,7 @@ export const SHEETS: readonly SheetDefinition[] = [
   {
     key: "release_trains",
     name: "3_Release_Trains",
+    schema: ExcelReleaseTrainRowSchema,
     columns: Object.keys(ExcelReleaseTrainRowSchema.shape),
     example: {
       release_train_code: "RT-001",
@@ -91,6 +96,7 @@ export const SHEETS: readonly SheetDefinition[] = [
   {
     key: "sprints",
     name: "4_Sprints",
+    schema: ExcelSprintRowSchema,
     columns: Object.keys(ExcelSprintRowSchema.shape),
     example: {
       sprint_code: "S-001",
@@ -105,6 +111,7 @@ export const SHEETS: readonly SheetDefinition[] = [
   {
     key: "work_items",
     name: "5_Agile_Work_Items",
+    schema: ExcelWorkItemRowSchema,
     columns: Object.keys(ExcelWorkItemRowSchema.shape),
     example: {
       work_item_code: "US-001",
@@ -186,8 +193,11 @@ export interface ImportRowError {
   message: string;
 }
 
+/** A workbook's data rows by sheet name, for the repair assistant. Cells hold what Excel held. */
+export type RawSheets = Record<string, { rowNumber: number; cells: Record<string, CellInput> }[]>;
+
 export type ImportFailure =
-  | { ok: false; reason: "validation"; errors: ImportRowError[] }
+  | { ok: false; reason: "validation"; errors: ImportRowError[]; rawSheets?: RawSheets }
   | { ok: false; reason: "dependency_cycle"; cyclePath: string[]; message: string };
 
 export interface ImportSuccess {
@@ -210,13 +220,20 @@ export interface ImportSuccess {
 
 export type ImportResult = ImportSuccess | ImportFailure;
 
+export type RawWorkbook = Record<SheetKey, Record<string, unknown>[]>;
+
 interface ParsedWorkbook {
   book: ProjectExcelWorkbook;
-  /** Excel row numbers, by sheet and row index. */
+  /** Row numbers to report errors with, by sheet and row index. */
   rowNumbers: Record<SheetKey, number[]>;
 }
 
-const invalid = (errors: ImportRowError[]): ImportFailure => ({ ok: false, reason: "validation", errors });
+const invalid = (errors: ImportRowError[], rawSheets?: RawSheets): ImportFailure => ({
+  ok: false,
+  reason: "validation",
+  errors,
+  ...(rawSheets && { rawSheets }),
+});
 
 class CellError extends Error {}
 
@@ -241,7 +258,7 @@ function normalizeCell(value: ExcelJS.CellValue): CellInput | undefined {
   throw new CellError("Unsupported cell content");
 }
 
-async function parseWorkbook(fileBuffer: Buffer): Promise<ParsedWorkbook | ImportFailure> {
+async function parseWorkbook(fileBuffer: Buffer): Promise<(ParsedWorkbook & { rawSheets: RawSheets }) | ImportFailure> {
   const workbook = new ExcelJS.Workbook();
   try {
     // exceljs declares its own Buffer type, which predates the current Node one.
@@ -301,6 +318,28 @@ async function parseWorkbook(fileBuffer: Buffer): Promise<ParsedWorkbook | Impor
     return invalid([{ sheet: "1_Milestones", rowNumber: null, field: null, message: "The workbook has no data rows" }]);
   }
 
+  const rawSheets: RawSheets = Object.fromEntries(
+    SHEETS.map(({ key, name }) => [
+      name,
+      raw[key].map((cells, i) => ({
+        rowNumber: rowNumbers[key][i] ?? 0,
+        cells: Object.fromEntries(
+          Object.entries(cells).filter((entry): entry is [string, CellInput] => entry[1] !== undefined),
+        ),
+      })),
+    ]),
+  );
+  const result = validateWorkbook(raw, rowNumbers, errors);
+  return { ...result, rawSheets };
+}
+
+/** Checks rows from any source against the workbook schema, adding to errors already found. */
+export function validateWorkbook(
+  raw: RawWorkbook,
+  rowNumbers: Record<SheetKey, number[]>,
+  knownErrors: readonly ImportRowError[] = [],
+): ParsedWorkbook | Extract<ImportFailure, { reason: "validation" }> {
+  const errors = [...knownErrors];
   const result = ProjectExcelWorkbookSchema.safeParse(raw);
   if (!result.success) {
     const reported = new Set(errors.map((e) => `${e.sheet}|${e.rowNumber}|${e.field}`));
@@ -310,12 +349,13 @@ async function parseWorkbook(fileBuffer: Buffer): Promise<ParsedWorkbook | Impor
       const rowNumber = rowNumbers[key][index] ?? null;
       const field = column ?? null;
       if (reported.has(`${sheet}|${rowNumber}|${field}`)) continue;
-      const isBlank = column !== undefined && raw[key][index]?.[column] === undefined;
+      const isBlank = column !== undefined && raw[key][index]?.[column] == null;
       const message = isBlank && issue.code !== "custom" ? "A value is required" : issue.message;
       errors.push({ sheet, rowNumber, field, message });
     }
   }
-  return errors.length > 0 || !result.success ? invalid(errors) : { book: result.data, rowNumbers };
+  if (errors.length > 0 || !result.success) return { ok: false, reason: "validation", errors };
+  return { book: result.data, rowNumbers };
 }
 
 function sheetName(key: SheetKey): string {
@@ -323,7 +363,7 @@ function sheetName(key: SheetKey): string {
 }
 
 /** "source blocks target" for every blocked_by code, using codes as ids. */
-function blockingEdges(book: ProjectExcelWorkbook) {
+export function blockingEdges(book: ProjectExcelWorkbook) {
   const typeByCode = new Map<string, DependencyNodeType>([
     ...book.milestones.map((r) => [r.milestone_code, "milestone"] as const),
     ...book.waterfall_tasks.map((r) => [r.waterfall_task_code, "waterfall_task"] as const),
@@ -354,7 +394,11 @@ function lookUp<T>(map: ReadonlyMap<string, T>, code: string): T {
 const durationOf = (task: ProjectExcelWorkbook["waterfall_tasks"][number]) =>
   task.duration_days ?? inclusiveDurationDays(task.planned_start, task.planned_end);
 
-function findCycle(book: ProjectExcelWorkbook, edges: readonly DependencyEdge[]): string[] | undefined {
+/** The first circular dependency or hierarchy in a valid workbook, as a path of codes. */
+export function findWorkbookCycle(
+  book: ProjectExcelWorkbook,
+  edges: readonly DependencyEdge[] = blockingEdges(book),
+): string[] | undefined {
   const blocked = detectDependencyCycles(edges);
   if (blocked.hasCycle) return blocked.cyclePath;
 
@@ -398,10 +442,16 @@ export async function parseAndImportExcelWorkbook(input: {
 }): Promise<ImportResult> {
   const parsed = await parseWorkbook(input.fileBuffer);
   if ("ok" in parsed) return parsed;
-  const { book, rowNumbers } = parsed;
+  const { rawSheets, ...workbook } = parsed;
+  const result = await importWorkbook(input.projectId, workbook);
+  return !result.ok && result.reason === "validation" ? { ...result, rawSheets } : result;
+}
 
+/** Checks a validated workbook for cycles and writes it to the project in one transaction. */
+export async function importWorkbook(projectId: string, parsed: ParsedWorkbook): Promise<ImportResult> {
+  const { book, rowNumbers } = parsed;
   const edges = blockingEdges(book);
-  const cyclePath = findCycle(book, edges);
+  const cyclePath = findWorkbookCycle(book, edges);
   if (cyclePath) {
     return {
       ok: false,
@@ -413,7 +463,7 @@ export async function parseAndImportExcelWorkbook(input: {
 
   return db.transaction(async (tx): Promise<ImportResult> => {
     // The lock makes concurrent imports into one project wait for each other.
-    const [project] = await tx.select().from(projects).where(eq(projects.id, input.projectId)).for("update");
+    const [project] = await tx.select().from(projects).where(eq(projects.id, projectId)).for("update");
     if (!project) throw new ServiceError(404, "project_not_found", "Project not found");
     const scope: ProjectScope = { organizationId: project.organizationId, projectId: project.id };
 

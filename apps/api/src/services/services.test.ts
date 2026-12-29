@@ -7,7 +7,7 @@ import { type AiCapability, type ProjectAiConfig, resolveModelForCapability } fr
 import ExcelJS from "exceljs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildApp } from "../app.js";
-import { createLanguageModel } from "./aiClient.js";
+import { createAiModelClient } from "./aiClient.js";
 import { generateExcelTemplateBuffer, parseAndImportExcelWorkbook, SHEETS } from "./excelIngestion.js";
 import {
   blockProjectMember, inviteOrUpdateProjectMember, updateProjectAiConfig, updateProjectKanbanConfig,
@@ -82,12 +82,12 @@ describe("model routing", () => {
       expect(resolved).toEqual({
         tierKey: tier, provider: expected.provider, modelId: expected.modelId, maxTokens: expected.maxTokens,
       });
-      expect(createLanguageModel(resolved)).toMatchObject({ modelId: expected.modelId, provider: expect.stringContaining(expected.provider) });
+      expect(createAiModelClient(resolved)).toMatchObject({ modelId: expected.modelId, provider: expect.stringContaining(expected.provider) });
     }
   });
 
   it("rejects an unsupported provider", () => {
-    expect(() => createLanguageModel({ provider: "nope", modelId: "x" })).toThrow(/Unsupported AI provider "nope"/);
+    expect(() => createAiModelClient({ provider: "nope", modelId: "x" })).toThrow(/Unsupported AI provider "nope"/);
   });
 });
 
