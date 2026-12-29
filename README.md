@@ -2,7 +2,7 @@
 
 A multi-tenant project management platform that pairs LLM assistance with a deterministic scheduling engine. AI helps draft and review plans; plain, tested TypeScript calculates every date.
 
-> **Status: early development.** The monorepo, tooling, and local infrastructure are in place. The apps, database schema, scheduling engine, and AI router are not implemented yet.
+> **Status: early development.** The database schema, Excel import validation, and scheduling engine are in place. The apps and AI router are not implemented yet.
 
 ## Design principles
 
@@ -19,8 +19,8 @@ The full rules are in [CLAUDE.md](CLAUDE.md).
 | --- | --- |
 | `apps/web` | Web application (planned) |
 | `apps/api` | API and background workers (planned) |
-| `packages/db` | Database schema and access (planned) |
-| `packages/shared/src/engine` | Deterministic scheduling engine (planned) |
+| `packages/db` | Drizzle schema, Postgres client, and seed script |
+| `packages/shared/src/engine` | Deterministic scheduling engine |
 | `packages/shared/src/ai` | LLM capability router (planned) |
 | `templates` | Project templates (planned) |
 
@@ -34,6 +34,8 @@ cd hybrid-pm-saas
 pnpm install
 cp .env.example .env   # then fill in your own keys
 pnpm db:up             # start Postgres (with pgvector) and Redis
+pnpm db:push           # enable pgvector and apply the schema
+pnpm db:seed           # add default models, templates, and a System Admin
 ```
 
 The database credentials in `.env.example` and `docker-compose.yml` are for local development only. Do not use them in a deployed environment.
@@ -47,4 +49,6 @@ The database credentials in `.env.example` and `docker-compose.yml` are for loca
 | `pnpm typecheck` | Type-check all packages |
 | `pnpm test` | Run all tests |
 | `pnpm db:up` / `pnpm db:down` | Start or stop Postgres and Redis |
-| `pnpm db:generate`, `db:migrate`, `db:seed` | Database tasks (available once `packages/db` is implemented) |
+| `pnpm db:push` | Enable pgvector and apply the schema directly (local development) |
+| `pnpm db:seed` | Insert default data; safe to re-run |
+| `pnpm db:generate` / `pnpm db:migrate` | Create and apply SQL migration files |

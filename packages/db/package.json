@@ -1,0 +1,33 @@
+{
+  "name": "@hybrid-pm/db",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsc --watch --preserveWatchOutput",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.config.json",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "drizzle-kit migrate",
+    "db:push": "tsx src/enable-extensions.ts && drizzle-kit push",
+    "db:seed": "pnpm --filter @hybrid-pm/shared build && tsx src/seed.ts"
+  },
+  "dependencies": {
+    "@hybrid-pm/shared": "workspace:*",
+    "drizzle-orm": "^0.45.4",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/pg": "^8.23.1",
+    "drizzle-kit": "^0.31.11",
+    "tsx": "^4.23.18",
+    "typescript": "^7.1.2"
+  }
+}

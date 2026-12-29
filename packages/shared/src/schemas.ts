@@ -1,0 +1,242 @@
+import { z } from "zod";
+import { isIsoDate } from "./engine/dates.js";
+
+// ---------------------------------------------------------------------------
+// Per-project AI configuration
+// ---------------------------------------------------------------------------
+
+export const ModelTierSchema = z.enum(["fast_tier", "reasoning_tier", "frontier_tier"]);
+export type ModelTier = z.infer<typeof ModelTierSchema>;
+
+export const ProjectAiConfigSchema = z.object({
+  preset: z.enum(["balanced", "high_precision", "cost_optimized", "custom"]),
+  routing: z.object({
+    ingestion_validation: ModelTierSchema,
+    project_architect: ModelTierSchema,
+    planning_auditor: ModelTierSchema,
+    daily_assistant: ModelTierSchema,
+  }),
+  guardrails: z.object({
+    allowByok: z.boolean(),
+    redactPiiBeforeLlm: z.boolean(),
+  }),
+});
+export type ProjectAiConfig = z.infer<typeof ProjectAiConfigSchema>;
+
+// ---------------------------------------------------------------------------
+// Excel cells. Blank cells may arrive as "", null or a missing key.
+// ---------------------------------------------------------------------------
+
+const blankToUndefined = (value: unknown): unknown =>
+  value === null || (typeof value === "string" && value.trim() === "") ? undefined : value;
+
+/** Excel stores codes such as 101 as numbers, so accept those as text. */
+const toText = (value: unknown): unknown =>
+  typeof value === "number" ? String(value) : blankToUndefined(value);
+
+const toNumber = (value: unknown): unknown => {
+  const cell = blankToUndefined(value);
+  return typeof cell === "string" ? Number(cell) : cell;
+};
+
+const toBoolean = (value: unknown): unknown => {
+  const cell = blankToUndefined(value);
+  const text = String(cell).trim().toLowerCase();
+  if (["true", "yes", "y", "1"].includes(text)) return true;
+  if (["false", "no", "n", "0"].includes(text)) return false;
+  return cell;
+};
+
+const toCodeList = (value: unknown): unknown => {
+  const cell = toText(value);
+  if (cell === undefined) return [];
+  if (typeof cell !== "string") return cell;
+  return cell.split(",").map((code) => code.trim()).filter(Boolean);
+};
+
+const requiredText = z.preprocess(toText, z.string().trim().min(1));
+const optionalText = z.preprocess(toText, z.string().trim().optional()).optional();
+const optionalAmount = z.preprocess(toNumber, z.number().nonnegative().optional()).optional();
+const optionalDays = z.preprocess(toNumber, z.number().int().nonnegative().optional()).optional();
+const flag = z.preprocess(toBoolean, z.boolean().optional()).optional().transform((v) => v ?? false);
+const codeList = z.preprocess(toCodeList, z.array(z.string())).optional().transform((v) => v ?? []);
+const isoDate = z.preprocess(
+  blankToUndefined,
+  z.string().trim().refine(isIsoDate, "Expected a real date in YYYY-MM-DD format"),
+);
+
+// ---------------------------------------------------------------------------
+// The five sheets
+// ---------------------------------------------------------------------------
+
+export const ExcelMilestoneRowSchema = z.object({
+  milestone_code: requiredText,
+  name: requiredText,
+  description: optionalText,
+  is_paid_deliverable: flag,
+  payment_amount: optionalAmount,
+  planned_date: isoDate,
+});
+export type ExcelMilestoneRow = z.infer<typeof ExcelMilestoneRowSchema>;
+
+export const ExcelWaterfallTaskRowSchema = z
+  .object({
+    waterfall_task_code: requiredText,
+    name: requiredText,
+    milestone_code: requiredText,
+    /** Another waterfall task. */
+    parent_code: optionalText,
+    planned_start: isoDate,
+    planned_end: isoDate,
+    duration_days: optionalDays,
+    blocked_by_codes: codeList,
+  })
+  .superRefine((row, ctx) => {
+    if (row.planned_end < row.planned_start) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["planned_end"],
+        message: "planned_end must be on or after planned_start",
+      });
+    }
+  });
+export type ExcelWaterfallTaskRow = z.infer<typeof ExcelWaterfallTaskRowSchema>;
+
+export const ExcelReleaseTrainRowSchema = z.object({
+  release_train_code: requiredText,
+  name: requiredText,
+  customer_value_objective: optionalText,
+  wsjf_score: optionalAmount,
+  /** Target milestone. */
+  milestone_code: optionalText,
+});
+export type ExcelReleaseTrainRow = z.infer<typeof ExcelReleaseTrainRowSchema>;
+
+export const ExcelSprintRowSchema = z
+  .object({
+    sprint_code: requiredText,
+    name: requiredText,
+    release_train_code: optionalText,
+    waterfall_task_code: optionalText,
+    start_date: isoDate,
+    end_date: isoDate,
+    capacity_points: optionalAmount,
+  })
+  .superRefine((row, ctx) => {
+    if (row.end_date < row.start_date) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["end_date"],
+        message: "end_date must be on or after start_date",
+      });
+    }
+  });
+export type ExcelSprintRow = z.infer<typeof ExcelSprintRowSchema>;
+
+export const WorkItemTypeSchema = z.enum([
+  "epic",
+  "function",
+  "user_story",
+  "spike",
+  "bug",
+  "task",
+  "subtask",
+]);
+export type WorkItemType = z.infer<typeof WorkItemTypeSchema>;
+
+export const ExcelWorkItemRowSchema = z.object({
+  work_item_code: requiredText,
+  type: WorkItemTypeSchema,
+  title: requiredText,
+  description: optionalText,
+  /** Another work item. */
+  parent_code: optionalText,
+  waterfall_task_code: optionalText,
+  release_train_code: optionalText,
+  sprint_code: optionalText,
+  assignee_email: z.preprocess(toText, z.email().optional()).optional(),
+  business_value: optionalAmount,
+  story_points: optionalAmount,
+  /** A Kanban column key. Free text, because each project customizes its columns. */
+  status: optionalText,
+  blocked_by_codes: codeList,
+});
+export type ExcelWorkItemRow = z.infer<typeof ExcelWorkItemRowSchema>;
+
+// ---------------------------------------------------------------------------
+// Workbook
+// ---------------------------------------------------------------------------
+
+/**
+ * Validates the whole workbook. Cross-references are only checked once every row is valid on
+ * its own. `blocked_by_codes` may name any milestone, waterfall task or work item, so codes
+ * must be unique across those three sheets.
+ */
+export const ProjectExcelWorkbookSchema = z
+  .object({
+    milestones: z.array(ExcelMilestoneRowSchema),
+    waterfall_tasks: z.array(ExcelWaterfallTaskRowSchema),
+    release_trains: z.array(ExcelReleaseTrainRowSchema),
+    sprints: z.array(ExcelSprintRowSchema),
+    work_items: z.array(ExcelWorkItemRowSchema),
+  })
+  .superRefine((book, ctx) => {
+    type Path = [sheet: string, row: number, column: string];
+    const fail = (path: Path, message: string) => ctx.addIssue({ code: "custom", path, message });
+
+    /** Collects a sheet's codes, reporting any already present in `seen`. */
+    const collect = (sheet: string, column: string, codes: string[], seen: Set<string>) => {
+      codes.forEach((code, row) => {
+        if (seen.has(code)) fail([sheet, row, column], `Duplicate code "${code}"`);
+        seen.add(code);
+      });
+      return new Set(codes);
+    };
+
+    const nodeCodes = new Set<string>();
+    const milestoneCodes = collect(
+      "milestones", "milestone_code", book.milestones.map((r) => r.milestone_code), nodeCodes);
+    const taskCodes = collect(
+      "waterfall_tasks", "waterfall_task_code", book.waterfall_tasks.map((r) => r.waterfall_task_code), nodeCodes);
+    const workItemCodes = collect(
+      "work_items", "work_item_code", book.work_items.map((r) => r.work_item_code), nodeCodes);
+    const trainCodes = collect(
+      "release_trains", "release_train_code", book.release_trains.map((r) => r.release_train_code), new Set());
+    const sprintCodes = collect(
+      "sprints", "sprint_code", book.sprints.map((r) => r.sprint_code), new Set());
+
+    const check = (path: Path, code: string | undefined, known: Set<string>, label: string, self?: string) => {
+      if (code === undefined) return;
+      if (code === self) fail(path, `"${code}" cannot reference itself`);
+      else if (!known.has(code)) fail(path, `Unknown ${label} "${code}"`);
+    };
+
+    book.waterfall_tasks.forEach((r, i) => {
+      const sheet = "waterfall_tasks";
+      const self = r.waterfall_task_code;
+      check([sheet, i, "milestone_code"], r.milestone_code, milestoneCodes, "milestone_code");
+      check([sheet, i, "parent_code"], r.parent_code, taskCodes, "parent waterfall task", self);
+      for (const code of r.blocked_by_codes) {
+        check([sheet, i, "blocked_by_codes"], code, nodeCodes, "blocked_by code", self);
+      }
+    });
+    book.release_trains.forEach((r, i) => {
+      check(["release_trains", i, "milestone_code"], r.milestone_code, milestoneCodes, "milestone_code");
+    });
+    book.sprints.forEach((r, i) => {
+      check(["sprints", i, "release_train_code"], r.release_train_code, trainCodes, "release_train_code");
+      check(["sprints", i, "waterfall_task_code"], r.waterfall_task_code, taskCodes, "waterfall_task_code");
+    });
+    book.work_items.forEach((r, i) => {
+      const sheet = "work_items";
+      const self = r.work_item_code;
+      check([sheet, i, "parent_code"], r.parent_code, workItemCodes, "parent work item", self);
+      check([sheet, i, "waterfall_task_code"], r.waterfall_task_code, taskCodes, "waterfall_task_code");
+      check([sheet, i, "release_train_code"], r.release_train_code, trainCodes, "release_train_code");
+      check([sheet, i, "sprint_code"], r.sprint_code, sprintCodes, "sprint_code");
+      for (const code of r.blocked_by_codes) {
+        check([sheet, i, "blocked_by_codes"], code, nodeCodes, "blocked_by code", self);
+      }
+    });
+  });
+export type ProjectExcelWorkbook = z.infer<typeof ProjectExcelWorkbookSchema>;
