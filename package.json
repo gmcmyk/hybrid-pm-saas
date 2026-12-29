@@ -1,0 +1,21 @@
+{
+  "name": "hybrid-pm-saas",
+  "version": "0.0.0",
+  "private": true,
+  "packageManager": "pnpm@9.15.0",
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "db:generate": "pnpm --filter @hybrid-pm/db db:generate",
+    "db:migrate": "pnpm --filter @hybrid-pm/db db:migrate",
+    "db:seed": "pnpm --filter @hybrid-pm/db db:seed",
+    "db:up": "docker compose up -d",
+    "db:down": "docker compose down"
+  },
+  "devDependencies": {
+    "turbo": "^2.11.18",
+    "typescript": "^7.1.2"
+  }
+}
