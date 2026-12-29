@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { daysBetween, isIsoDate } from "./dates.js";
+import { daysBetween, inclusiveDurationDays, isIsoDate, toIsoDate } from "./dates.js";
 import {
   DependencyCycleError,
   detectDependencyCycles,
@@ -27,6 +27,12 @@ describe("dates", () => {
     expect(daysBetween("2028-02-28", "2028-03-01")).toBe(2);
     expect(daysBetween("2026-03-01", "2026-04-01")).toBe(31);
     expect(daysBetween("2026-01-02", "2026-01-01")).toBe(-1);
+  });
+
+  it("counts both ends of an inclusive range and reads dates in UTC", () => {
+    expect(inclusiveDurationDays("2026-03-01", "2026-03-01")).toBe(1);
+    expect(inclusiveDurationDays("2026-03-01", "2026-03-28")).toBe(28);
+    expect(toIsoDate(new Date("2026-03-01T23:30:00Z"))).toBe("2026-03-01");
   });
 });
 

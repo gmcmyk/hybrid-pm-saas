@@ -1,4 +1,4 @@
-import type { ProjectAiConfig } from "@hybrid-pm/shared";
+import type { ProjectAiConfig, ProjectPermission, WorkflowConfig } from "@hybrid-pm/shared";
 import { sql } from "drizzle-orm";
 import {
   type AnyPgColumn,
@@ -19,12 +19,9 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
-export interface WorkflowConfig {
-  columns: { key: string; name: string }[];
-}
-
 export const templateTypeEnum = pgEnum("template_type", ["roles", "kanban", "methodology", "ai_preset"]);
 export const modelTierEnum = pgEnum("model_tier", ["fast_tier", "reasoning_tier", "frontier_tier"]);
+export const organizationStatusEnum = pgEnum("organization_status", ["active", "suspended"]);
 export const memberStatusEnum = pgEnum("member_status", ["invited", "active", "blocked"]);
 export const workItemTypeEnum = pgEnum("work_item_type", [
   "epic",
@@ -67,9 +64,14 @@ export const systemTemplates = pgTable(
     key: text("key").notNull(),
     name: text("name").notNull(),
     configJson: jsonb("config_json").$type<Record<string, unknown>>().notNull(),
+    /** Used when a project is created without naming a template of this type. */
+    isDefault: boolean("is_default").notNull().default(false),
     ...timestamps(),
   },
-  (t) => [unique("system_templates_type_key_unique").on(t.type, t.key)],
+  (t) => [
+    unique("system_templates_type_key_unique").on(t.type, t.key),
+    uniqueIndex("system_templates_one_default_per_type").on(t.type).where(sql`${t.isDefault}`),
+  ],
 );
 
 /** Maps abstract tiers to concrete models. The router uses each tier's default row. */
@@ -80,12 +82,15 @@ export const systemModelRegistry = pgTable(
     tierKey: modelTierEnum("tier_key").notNull(),
     provider: text("provider").notNull(),
     modelId: text("model_id").notNull(),
+    /** Output token cap for a single call. */
+    maxTokens: integer("max_tokens").notNull().default(8192),
     isDefault: boolean("is_default").notNull().default(false),
     ...timestamps(),
   },
   (t) => [
     unique("system_model_registry_tier_provider_model_unique").on(t.tierKey, t.provider, t.modelId),
     uniqueIndex("system_model_registry_one_default_per_tier").on(t.tierKey).where(sql`${t.isDefault}`),
+    check("system_model_registry_max_tokens_positive", sql`${t.maxTokens} > 0`),
   ],
 );
 
@@ -93,6 +98,7 @@ export const organizations = pgTable("organizations", {
   id: id(),
   name: text("name").notNull(),
   slug: text("slug").notNull().unique(),
+  status: organizationStatusEnum("status").notNull().default("active"),
   ...timestamps(),
 });
 
@@ -141,7 +147,9 @@ export const projectRoles = pgTable(
     ...tenantColumns(),
     key: text("key").notNull(),
     name: text("name").notNull(),
-    permissions: jsonb("permissions").$type<string[]>().notNull().default([]),
+    permissions: jsonb("permissions").$type<ProjectPermission[]>().notNull().default([]),
+    /** Members with this role administer the project. */
+    isProjectAdmin: boolean("is_project_admin").notNull().default(false),
     ...timestamps(),
   },
   (t) => [

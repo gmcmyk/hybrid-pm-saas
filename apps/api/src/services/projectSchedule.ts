@@ -1,0 +1,70 @@
+import {
+  and,
+  dependencies,
+  eq,
+  milestones,
+  sprints,
+  sql,
+  type Transaction,
+  waterfallTasks,
+  workItems,
+} from "@hybrid-pm/db";
+import { calculateCriticalPath, deriveDatesFromWaterfall, type ScheduleCollision } from "@hybrid-pm/shared";
+import type { ProjectScope } from "./projectGovernance.js";
+
+/** A collision described with the project's own codes instead of database ids. */
+export type ScheduleWarning = Omit<ScheduleCollision, "entityId" | "limitId"> & {
+  entityCode: string;
+  limitCode: string;
+};
+
+/**
+ * Recalculates every engine-owned column for the whole project, because new rows can change the
+ * critical path and completion dates of existing ones. All date math happens in the engine.
+ */
+export async function recalculateProjectSchedule(tx: Transaction, scope: ProjectScope) {
+  const { organizationId, projectId } = scope;
+  const inProject = (table: typeof milestones | typeof waterfallTasks | typeof sprints | typeof workItems | typeof dependencies) =>
+    and(eq(table.organizationId, organizationId), eq(table.projectId, projectId));
+
+  const milestoneRows = await tx.select().from(milestones).where(inProject(milestones));
+  const taskRows = await tx.select().from(waterfallTasks).where(inProject(waterfallTasks));
+  const sprintRows = await tx.select().from(sprints).where(inProject(sprints));
+  const itemRows = await tx.select().from(workItems).where(inProject(workItems));
+  const edges = await tx.select().from(dependencies).where(inProject(dependencies));
+
+  const cpm = calculateCriticalPath(taskRows, edges);
+  const derived = deriveDatesFromWaterfall(milestoneRows, taskRows, sprintRows, itemRows);
+
+  // One statement per table, with the rows sent as a single JSON parameter.
+  const taskValues = cpm.tasks.map((t) => ({ id: t.id, critical: t.isCriticalPath }));
+  await tx.execute(sql`
+    update waterfall_tasks t set is_critical_path = v.critical, updated_at = now()
+    from jsonb_to_recordset(${JSON.stringify(taskValues)}::jsonb) as v(id uuid, critical boolean)
+    where t.id = v.id and t.organization_id = ${organizationId} and t.project_id = ${projectId}`);
+
+  const itemValues = derived.workItems.map((w) => ({ id: w.id, start: w.derivedStartDate, due: w.derivedDueDate }));
+  await tx.execute(sql`
+    update work_items t set derived_start_date = v.start, derived_due_date = v.due, updated_at = now()
+    from jsonb_to_recordset(${JSON.stringify(itemValues)}::jsonb) as v(id uuid, start date, due date)
+    where t.id = v.id and t.organization_id = ${organizationId} and t.project_id = ${projectId}`);
+
+  const milestoneValues = derived.milestones.map((m) => ({ id: m.id, completion: m.derivedCompletionDate }));
+  await tx.execute(sql`
+    update milestones t set derived_completion_date = v.completion, updated_at = now()
+    from jsonb_to_recordset(${JSON.stringify(milestoneValues)}::jsonb) as v(id uuid, completion date)
+    where t.id = v.id and t.organization_id = ${organizationId} and t.project_id = ${projectId}`);
+
+  const codeById = new Map(
+    [...milestoneRows, ...taskRows, ...sprintRows, ...itemRows].map((row) => [row.id, row.externalCode]),
+  );
+  const codeOf = (id: string) => codeById.get(id) ?? id;
+  const warnings = derived.collisions.map(({ entityId, limitId, message, ...rest }): ScheduleWarning => ({
+    ...rest,
+    entityCode: codeOf(entityId),
+    limitCode: codeOf(limitId),
+    message: message.replace(entityId, () => codeOf(entityId)).replace(limitId, () => codeOf(limitId)),
+  }));
+
+  return { projectDurationDays: cpm.projectDurationDays, criticalPath: cpm.criticalPath.map(codeOf), warnings };
+}

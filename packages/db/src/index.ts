@@ -19,5 +19,9 @@ pool.on("error", (error) => console.error("Idle Postgres connection failed:", er
 
 export const db = drizzle(pool, { schema });
 export type Database = typeof db;
+export type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
+
+// Re-exported so every package builds queries with the same drizzle-orm instance.
+export { and, eq, inArray, ne, sql } from "drizzle-orm";
 
 export * from "./schema.js";

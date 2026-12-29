@@ -20,3 +20,13 @@ export function toDayNumber(value: string): number {
 export function daysBetween(from: string, to: string): number {
   return toDayNumber(to) - toDayNumber(from);
 }
+
+/** Calendar days covered by a task that includes both its start and end date: same day is 1. */
+export function inclusiveDurationDays(start: string, end: string): number {
+  return daysBetween(start, end) + 1;
+}
+
+/** The UTC calendar date of a Date, which is how spreadsheet date cells are read. */
+export function toIsoDate(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}

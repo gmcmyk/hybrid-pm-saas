@@ -23,6 +23,65 @@ export const ProjectAiConfigSchema = z.object({
 });
 export type ProjectAiConfig = z.infer<typeof ProjectAiConfigSchema>;
 
+export const AiCapabilitySchema = ProjectAiConfigSchema.shape.routing.keyof();
+export type AiCapability = z.infer<typeof AiCapabilitySchema>;
+
+/** A partial change to a project's AI config. Omitted keys keep their current value. */
+export const ProjectAiConfigPatchSchema = z.strictObject({
+  preset: ProjectAiConfigSchema.shape.preset.optional(),
+  routing: ProjectAiConfigSchema.shape.routing.partial().strict().optional(),
+  guardrails: ProjectAiConfigSchema.shape.guardrails.partial().strict().optional(),
+});
+export type ProjectAiConfigPatch = z.infer<typeof ProjectAiConfigPatchSchema>;
+
+// ---------------------------------------------------------------------------
+// Governance: the shapes stored in system_templates.config_json and copied into projects
+// ---------------------------------------------------------------------------
+
+export const ProjectPermissionSchema = z.enum([
+  "project:configure",
+  "members:manage",
+  "plan:edit",
+  "backlog:edit",
+  "work_items:edit",
+  "project:view",
+]);
+export type ProjectPermission = z.infer<typeof ProjectPermissionSchema>;
+
+const hasUniqueKeys = (items: { key: string }[]) => new Set(items.map((i) => i.key)).size === items.length;
+
+export const KanbanConfigSchema = z.object({
+  columns: z
+    .array(z.object({ key: z.string().trim().min(1), name: z.string().trim().min(1) }))
+    .min(1)
+    .refine(hasUniqueKeys, "Column keys must be unique"),
+});
+export type KanbanConfig = z.infer<typeof KanbanConfigSchema>;
+
+export const MethodologyConfigSchema = z.object({
+  approach: z.enum(["waterfall", "agile", "hybrid"]),
+  planningLayers: z.array(z.enum(["waterfall", "release_train", "sprint"])).min(1),
+});
+export type MethodologyConfig = z.infer<typeof MethodologyConfigSchema>;
+
+export const WorkflowConfigSchema = KanbanConfigSchema.extend({ methodology: MethodologyConfigSchema });
+export type WorkflowConfig = z.infer<typeof WorkflowConfigSchema>;
+
+export const RolesTemplateConfigSchema = z.object({
+  roles: z
+    .array(
+      z.object({
+        key: z.string().trim().min(1),
+        name: z.string().trim().min(1),
+        permissions: z.array(ProjectPermissionSchema),
+        isProjectAdmin: z.boolean().default(false),
+      }),
+    )
+    .refine(hasUniqueKeys, "Role keys must be unique")
+    .refine((roles) => roles.some((r) => r.isProjectAdmin), "At least one role must have isProjectAdmin = true"),
+});
+export type RolesTemplateConfig = z.infer<typeof RolesTemplateConfigSchema>;
+
 // ---------------------------------------------------------------------------
 // Excel cells. Blank cells may arrive as "", null or a missing key.
 // ---------------------------------------------------------------------------
@@ -56,8 +115,12 @@ const toCodeList = (value: unknown): unknown => {
 
 const requiredText = z.preprocess(toText, z.string().trim().min(1));
 const optionalText = z.preprocess(toText, z.string().trim().optional()).optional();
-const optionalAmount = z.preprocess(toNumber, z.number().nonnegative().optional()).optional();
-const optionalDays = z.preprocess(toNumber, z.number().int().nonnegative().optional()).optional();
+// Upper limits match the database columns: numeric(14,2), numeric(8,2) and integer.
+const optionalNumber = (max: number) =>
+  z.preprocess(toNumber, z.number().nonnegative().max(max).optional()).optional();
+const optionalAmount = optionalNumber(999_999_999_999.99);
+const optionalScore = optionalNumber(999_999.99);
+const optionalDays = z.preprocess(toNumber, z.number().int().nonnegative().max(2_147_483_647).optional()).optional();
 const flag = z.preprocess(toBoolean, z.boolean().optional()).optional().transform((v) => v ?? false);
 const codeList = z.preprocess(toCodeList, z.array(z.string())).optional().transform((v) => v ?? []);
 const isoDate = z.preprocess(
@@ -106,7 +169,7 @@ export const ExcelReleaseTrainRowSchema = z.object({
   release_train_code: requiredText,
   name: requiredText,
   customer_value_objective: optionalText,
-  wsjf_score: optionalAmount,
+  wsjf_score: optionalScore,
   /** Target milestone. */
   milestone_code: optionalText,
 });
@@ -120,7 +183,7 @@ export const ExcelSprintRowSchema = z
     waterfall_task_code: optionalText,
     start_date: isoDate,
     end_date: isoDate,
-    capacity_points: optionalAmount,
+    capacity_points: optionalScore,
   })
   .superRefine((row, ctx) => {
     if (row.end_date < row.start_date) {
@@ -155,8 +218,8 @@ export const ExcelWorkItemRowSchema = z.object({
   release_train_code: optionalText,
   sprint_code: optionalText,
   assignee_email: z.preprocess(toText, z.email().optional()).optional(),
-  business_value: optionalAmount,
-  story_points: optionalAmount,
+  business_value: optionalScore,
+  story_points: optionalScore,
   /** A Kanban column key. Free text, because each project customizes its columns. */
   status: optionalText,
   blocked_by_codes: codeList,
