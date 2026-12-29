@@ -3,6 +3,7 @@ import { type DailyBriefing, toIsoDate, type Workspace } from "@hybrid-pm/shared
 import { Check, Copy, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button, Empty, ImpactBadge, Notice, PageHeader } from "@/components/ui";
+import { WorkItemTitle } from "@/components/WorkItemPanel";
 import { epicOf } from "@/lib/backlogTree";
 import { ITEM_TYPES, points, readableDates, shortDate } from "@/lib/format";
 import { useAction } from "@/lib/hooks";
@@ -82,7 +83,7 @@ function Priorities({ briefing }: { briefing: DailyBriefing }) {
           <li key={p.workItemCode} className="grid grid-cols-[2rem_minmax(0,1fr)] py-3 first:pt-0">
             <span className="text-2xl leading-none font-extrabold">{i + 1}</span>
             <div>
-              <p className="font-bold">{p.title} <span className="font-normal text-ink-soft">{p.workItemCode}</span></p>
+              <p className="font-bold"><WorkItemTitle code={p.workItemCode}>{p.title}</WorkItemTitle> <span className="font-normal text-ink-soft">{p.workItemCode}</span></p>
               <p>{p.nextAction}</p>
               <p className="mt-1.5 flex flex-wrap items-center gap-1.5 text-sm">
                 {p.dueDate && <span className={p.isOverdue ? "font-bold text-signal" : ""}>{p.isOverdue ? "Overdue since" : "Due"} {shortDate(p.dueDate)}</span>}
@@ -219,7 +220,7 @@ function Card({ item, epic, assignee, canMove, onMove }: {
       className={`bg-sheet p-3 ${canMove ? "cursor-grab active:cursor-grabbing" : ""}`}
     >
       <p className="text-sm text-ink-soft">{ITEM_TYPES[item.type]} {item.code}{item.storyPoints !== null && `, ${points(item.storyPoints)}`}</p>
-      <h4 className="mt-0.5 leading-snug font-bold">{item.title}</h4>
+      <h4 className="mt-0.5 leading-snug font-bold"><WorkItemTitle code={item.code}>{item.title}</WorkItemTitle></h4>
       {item.milestoneImpact.length > 0 && <div className="mt-2 flex flex-wrap gap-1">{item.milestoneImpact.map((b) => <ImpactBadge key={b} badge={b} />)}</div>}
       <dl className="mt-2 text-sm">
         {epic && <div><dt className="inline text-ink-soft">Epic </dt><dd className="inline">{epic.title}</dd></div>}

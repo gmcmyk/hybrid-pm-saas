@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useParams, usePathname } from "next/navigation";
 import type { ReactNode } from "react";
+import { WorkItemPanel } from "@/components/WorkItemPanel";
 import { useWorkspace, WorkspaceProvider } from "@/lib/workspace";
 
 export default function ProjectLayout({ children }: { children: ReactNode }) {
@@ -10,6 +11,7 @@ export default function ProjectLayout({ children }: { children: ReactNode }) {
     <WorkspaceProvider projectId={projectId}>
       <ProjectHeader />
       <main className="mx-auto max-w-[100rem] px-4 py-6 sm:px-6">{children}</main>
+      <WorkItemPanel />
     </WorkspaceProvider>
   );
 }

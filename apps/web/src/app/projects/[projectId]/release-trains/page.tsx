@@ -4,6 +4,7 @@ import { Sparkles } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { Button, Dialog, Empty, Notice, PageHeader, PaidPlate } from "@/components/ui";
+import { WorkItemTitle } from "@/components/WorkItemPanel";
 import { type BacklogNode, buildBacklogTree } from "@/lib/backlogTree";
 import { days, ITEM_TYPES, points, readableDates, shortDate } from "@/lib/format";
 import { useAction } from "@/lib/hooks";
@@ -110,7 +111,7 @@ function Tree({ nodes, depth = 0 }: { nodes: BacklogNode[]; depth?: number }) {
       {nodes.map(({ item, children }) => (
         <li key={item.code} className="py-1">
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-            <span className={item.type === "epic" ? "text-lg font-extrabold" : item.type === "function" ? "font-bold" : ""}>{item.title}</span>
+            <span className={item.type === "epic" ? "text-lg font-extrabold" : item.type === "function" ? "font-bold" : ""}><WorkItemTitle code={item.code}>{item.title}</WorkItemTitle></span>
             <span className="text-sm text-ink-soft">
               {ITEM_TYPES[item.type]} {item.code}, {statusName(item.status).toLowerCase()}
               {item.storyPoints !== null && `, ${points(item.storyPoints)}`}
