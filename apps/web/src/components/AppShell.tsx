@@ -3,6 +3,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { homeOf, projectHome, SessionProvider, useSession } from "@/lib/session";
 import { DevRoleSwitcher } from "./DevRoleSwitcher";
+import { InteractiveTour } from "./tour/InteractiveTour";
 import { Loading, Notice } from "./ui";
 
 export function AppShell({ children }: { children: ReactNode }) {
@@ -47,7 +48,10 @@ function TopBar() {
           <Link key={m.projectId} href={projectHome(m)} className="py-1 hover:underline focus-visible:outline-white">{m.projectName}</Link>
         ))}
       </nav>
-      <p className="ml-auto text-sm">{user.name}</p>
+      <div className="ml-auto flex items-center gap-4">
+        <p className="text-sm">{user.name}</p>
+        <InteractiveTour />
+      </div>
     </div>
   );
 }

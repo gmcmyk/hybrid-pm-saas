@@ -193,7 +193,11 @@ function MilestoneLine({ milestone: m, tasks, sprints, scale, today, onSelect }:
 }
 
 function TaskRow({ task: t, scale, today, onSelect }: { task: Task; scale: TimelineScale; today: string; onSelect: (code: string) => void }) {
-  const detail = `${t.name}, ${longDate(t.plannedStart)} to ${longDate(t.plannedEnd)}, ${days(t.durationDays)}${t.isCriticalPath ? ", critical path" : ""}`;
+  const { workspace: { workItems, project } } = useWorkspace();
+  const work = workItems.filter((w) => w.waterfallTaskCode === t.code && w.type !== "epic" && w.type !== "function");
+  const done = work.filter((w) => w.status === project.workflow.columns.at(-1)?.key).length;
+  const progress = work.length > 0 ? `, ${done} of ${work.length} done` : "";
+  const detail = `${t.name}, ${longDate(t.plannedStart)} to ${longDate(t.plannedEnd)}, ${days(t.durationDays)}${t.isCriticalPath ? ", critical path" : ""}${progress}`;
   return (
     <Row
       scale={scale} today={today}
@@ -204,7 +208,7 @@ function TaskRow({ task: t, scale, today, onSelect }: { task: Task; scale: Timel
         className={`absolute top-1/2 h-6 -translate-y-1/2 overflow-hidden rounded-[2px] px-2 text-left text-sm leading-6 font-bold whitespace-nowrap text-white hover:brightness-110 ${t.isCriticalPath ? "bg-signal" : "bg-rail"}`}
         style={scale.span(t.plannedStart, t.plannedEnd)}
       >
-        {days(t.durationDays)}
+        {days(t.durationDays)}{progress}
       </button>
     </Row>
   );

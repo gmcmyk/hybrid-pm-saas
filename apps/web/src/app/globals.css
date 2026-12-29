@@ -30,6 +30,10 @@
     font-variant-numeric: tabular-nums;
     line-height: 1.45;
   }
+  /* Keeps the end of the page clear of the guide's floating bar. */
+  body:has([data-tour-bar]) {
+    padding-bottom: 8rem;
+  }
   h1, h2, h3 {
     line-height: 1.15;
     font-weight: 800;
