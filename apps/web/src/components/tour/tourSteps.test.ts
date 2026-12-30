@@ -11,12 +11,12 @@ describe("getTourSteps", () => {
     const steps = getTourSteps({ homeRoute: "/home", projectId: "p1" });
     expect(steps.map((s) => s.stepNumber)).toEqual([1, 2, 3, 4, 5, 6]);
     expect(steps.map((s) => s.targetRoute)).toEqual([
-      "/home", "/sysadmin", "/projects/p1/settings", "/projects/p1/onboarding", "/projects/p1/gantt", "/projects/p1/my-work",
+      "/home", "/sysadmin", "/projects/p1/settings", "/projects/p1/onboarding", "/projects/p1/gantt", "/tasks/today",
     ]);
   });
 
   it("has no project screens before there is a project", () => {
-    expect(getTourSteps({ homeRoute: "/", projectId: null }).map((s) => s.targetRoute)).toEqual(["/", "/sysadmin", null, null, null, null]);
+    expect(getTourSteps({ homeRoute: "/", projectId: null }).map((s) => s.targetRoute)).toEqual(["/", "/sysadmin", null, null, null, "/tasks/today"]);
   });
 
   it("knows which screens each role can open", () => {

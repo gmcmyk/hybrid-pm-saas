@@ -6,7 +6,6 @@ import { useMemo, useState } from "react";
 import { Button, Dialog, Empty, Notice, PageHeader, PaidPlate } from "@/components/ui";
 import { EntityLink, EntityList, LinkedText, useFocusedCode } from "@/components/ui/EntityLink";
 import { entitiesOf } from "@/lib/entities";
-import { WorkItemTitle } from "@/components/WorkItemPanel";
 import { type BacklogNode, buildBacklogTree } from "@/lib/backlogTree";
 import { days, ITEM_TYPES, points, readableDates, shortDate } from "@/lib/format";
 import { useAction } from "@/lib/hooks";
@@ -30,7 +29,7 @@ export function ReleaseTrainsView() {
   return (
     <>
       <PageHeader
-        title="Release trains"
+        title="Release train"
         intro="Ranked by WSJF: the value of delivering sooner, divided by the size of the job. Highest first."
         actions={can("backlog:edit", "plan:edit") && (
           <Button variant="primary" busy={busy} onClick={propose} icon={<Sparkles aria-hidden className="size-4" />}>
@@ -46,15 +45,15 @@ export function ReleaseTrainsView() {
       {workItems.length === 0 && releaseTrains.length === 0 ? (
         <Empty title="There is no backlog yet">
           {can("plan:edit")
-            ? <Link href={`/projects/${project.id}/onboarding`} className="font-bold underline">Import a workbook or plan with the coach</Link>
+            ? <Link href={`/projects/new?project=${project.id}`} className="font-semibold underline">Import a workbook or plan with the coach</Link>
             : "A Project Admin or Project Manager needs to add the plan first."}
         </Empty>
       ) : (
-        <div className="space-y-5">
+        <div className="border-t border-line">
           {releaseTrains.map((t) => <Train key={t.code} train={t} focused={t.code === focused} items={workItems.filter((w) => w.releaseTrainCode === t.code)} />)}
           {ungrouped.length > 0 && (
-            <section className="border-2 border-dashed border-line p-5">
-              <h2 className="mb-3 text-xl">Not on a train</h2>
+            <section className="py-6">
+              <h2 className="mb-3 text-lg">Not on a train</h2>
               <Tree nodes={buildBacklogTree(ungrouped)} />
             </section>
           )}
@@ -82,18 +81,18 @@ function Train({ train, items, focused }: { train: Workspace["releaseTrains"][nu
   const totalPoints = items.reduce((sum, i) => sum + (i.storyPoints ?? 0), 0);
   const tree = useMemo(() => buildBacklogTree(items), [items]);
   return (
-    <section data-entity={train.code} aria-current={focused || undefined} className="grid bg-sheet aria-[current=true]:outline-4 aria-[current=true]:outline-rail md:grid-cols-[8.5rem_minmax(0,1fr)]">
-      <div className="flex items-baseline gap-2 bg-ink px-5 py-4 text-white md:block">
-        <p className="text-4xl font-extrabold">{train.wsjfScore ?? "?"}</p>
-        <p className="text-sm">{train.wsjfScore === null ? "No WSJF score" : "WSJF score"}</p>
+    <section data-entity={train.code} aria-current={focused || undefined} className="grid gap-x-6 border-b border-line py-6 aria-[current=true]:bg-rail-pale md:grid-cols-[6rem_minmax(0,1fr)]">
+      <div className="flex items-baseline gap-2 md:block md:pl-2">
+        <p className="text-[26px] leading-tight font-semibold">{train.wsjfScore ?? "?"}</p>
+        <p className="text-[13px] text-ink-soft">{train.wsjfScore === null ? "No WSJF score" : "WSJF score"}</p>
       </div>
-      <div className="p-5">
-        <h2 className="text-2xl">{train.name} <EntityLink code={train.code} className="font-normal text-ink-soft" /></h2>
-        {train.customerValueObjective && <p className="mt-1 max-w-[70ch] text-lg">{train.customerValueObjective}</p>}
+      <div>
+        <h2 className="text-lg">{train.name} <EntityLink id={train.code} className="font-normal text-ink-soft" /></h2>
+        {train.customerValueObjective && <p className="mt-1 max-w-[70ch]">{train.customerValueObjective}</p>}
         <dl className="mt-3 flex flex-wrap gap-x-8 gap-y-2">
           <div>
             <dt className="text-sm text-ink-soft">Arrives at</dt>
-            <dd>{milestone ? <>{milestone.isPaidDeliverable && <PaidPlate>$</PaidPlate>} <EntityLink code={milestone.code} /> {milestone.name}, {shortDate(milestone.plannedDate)}</> : "No milestone set"}</dd>
+            <dd>{milestone ? <>{milestone.isPaidDeliverable && <PaidPlate>$</PaidPlate>} <EntityLink id={milestone.code} /> {milestone.name}, {shortDate(milestone.plannedDate)}</> : "No milestone set"}</dd>
           </div>
           <div>
             <dt className="text-sm text-ink-soft">Sprints</dt>
@@ -113,7 +112,7 @@ export function WsjfTable() {
   const { releaseTrains, sprints, workItems, milestones } = workspace;
   if (releaseTrains.length === 0) return <Empty title="There are no release trains yet">Import a plan that has them, or ask AI to propose some.</Empty>;
   return (
-    <div className="overflow-x-auto bg-sheet px-4" tabIndex={0} role="region" aria-label="Release trains by WSJF">
+    <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Release trains by WSJF">
       <table className="table-plain">
         <thead><tr><th>WSJF</th><th>Release train</th><th>Arrives at</th><th>Sprints</th><th>Points</th></tr></thead>
         <tbody>
@@ -122,9 +121,9 @@ export function WsjfTable() {
             const own = sprints.filter((s) => s.releaseTrainCode === t.code).map((s) => s.code);
             return (
               <tr key={t.code}>
-                <td className="text-2xl leading-none font-extrabold">{t.wsjfScore ?? "None"}</td>
-                <td className="min-w-52"><EntityLink code={t.code} /> <b>{t.name}</b>{t.customerValueObjective && <span className="block text-ink-soft">{t.customerValueObjective}</span>}</td>
-                <td>{milestone ? <>{milestone.isPaidDeliverable && <PaidPlate>$</PaidPlate>} <EntityLink code={milestone.code} />, {shortDate(milestone.plannedDate)}</> : "Not set"}</td>
+                <td className="text-lg leading-none font-semibold">{t.wsjfScore ?? "None"}</td>
+                <td className="min-w-52"><EntityLink id={t.code} /> <b>{t.name}</b>{t.customerValueObjective && <span className="block text-ink-soft">{t.customerValueObjective}</span>}</td>
+                <td>{milestone ? <>{milestone.isPaidDeliverable && <PaidPlate>$</PaidPlate>} <EntityLink id={milestone.code} />, {shortDate(milestone.plannedDate)}</> : "Not set"}</td>
                 <td>{own.length > 0 ? <EntityList codes={own} /> : "None"}</td>
                 <td>{workItems.filter((w) => w.releaseTrainCode === t.code).reduce((sum, w) => sum + (w.storyPoints ?? 0), 0)}</td>
               </tr>
@@ -140,13 +139,13 @@ function Tree({ nodes, depth = 0 }: { nodes: BacklogNode[]; depth?: number }) {
   const { workspace } = useWorkspace();
   const statusName = (key: string) => workspace.project.workflow.columns.find((c) => c.key === key)?.name ?? key;
   return (
-    <ul className={depth > 0 ? "ml-2 border-l-2 border-line pl-4" : ""}>
+    <ul className={depth > 0 ? "ml-1.5 border-l border-line pl-4" : ""}>
       {nodes.map(({ item, children }) => (
         <li key={item.code} className="py-1">
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-            <span className={item.type === "epic" ? "text-lg font-extrabold" : item.type === "function" ? "font-bold" : ""}><WorkItemTitle code={item.code}>{item.title}</WorkItemTitle></span>
+            <span className={item.type === "epic" ? "font-semibold" : item.type === "function" ? "font-medium" : ""}><EntityLink id={item.code} className="hover:underline">{item.title}</EntityLink></span>
             <span className="text-sm text-ink-soft">
-              {ITEM_TYPES[item.type]} <EntityLink code={item.code} />, {statusName(item.status).toLowerCase()}
+              {ITEM_TYPES[item.type]} <EntityLink id={item.code} />, {statusName(item.status).toLowerCase()}
               {item.storyPoints !== null && `, ${points(item.storyPoints)}`}
               {item.derivedDueDate && `, due ${shortDate(item.derivedDueDate)}`}
             </span>
@@ -172,7 +171,7 @@ export function ProposalDialog({ proposal: p, onClose, onApplied }: {
     p.assignments.filter((a) => a.releaseTrainCode === train && a.sprintCode === sprint);
   const itemList = (items: ReleaseTrainProposal["assignments"]) => (
     <ul className="mt-1 space-y-0.5">
-      {items.map((a) => <li key={a.workItemCode}><EntityLink code={a.workItemCode} /> {titles.get(a.workItemCode)}{a.derivedDueDate && <span className="text-ink-soft">, due {shortDate(a.derivedDueDate)}</span>}</li>)}
+      {items.map((a) => <li key={a.workItemCode}><EntityLink id={a.workItemCode} /> {titles.get(a.workItemCode)}{a.derivedDueDate && <span className="text-ink-soft">, due {shortDate(a.derivedDueDate)}</span>}</li>)}
     </ul>
   );
   return (
@@ -199,7 +198,7 @@ export function ProposalDialog({ proposal: p, onClose, onApplied }: {
         <div className="mt-4">
           <Notice tone="amber" title={`${warnings} ${warnings === 1 ? "thing" : "things"} to check before saving`}>
             <ul className="mt-1 list-disc space-y-1 pl-5">
-              {p.scheduleWarnings.map((w) => <li key={`${w.entityId}-${w.limitId}`}><EntityLink newTab code={w.entityId} /> ends {shortDate(w.entityDate)}, {days(w.overrunDays)} after <EntityLink newTab code={w.limitId} />.</li>)}
+              {p.scheduleWarnings.map((w) => <li key={`${w.entityId}-${w.limitId}`}><EntityLink newTab id={w.entityId} /> ends {shortDate(w.entityDate)}, {days(w.overrunDays)} after <EntityLink newTab id={w.limitId} />.</li>)}
               {p.sequenceWarnings.map((w) => <li key={w}><LinkedText newTab text={readableDates(w)} draftCodes={draftCodes} />.</li>)}
               {cycles.map((c) => <li key={c.join()}>These depend on each other in a circle: <EntityList newTab codes={c} />.</li>)}
             </ul>
@@ -210,8 +209,8 @@ export function ProposalDialog({ proposal: p, onClose, onApplied }: {
         {p.releaseTrains.map((t) => (
           <section key={t.code} data-entity={t.code}>
             <h3 className="flex flex-wrap items-baseline gap-x-3 border-b-2 border-ink pb-2 text-xl">
-              <span className="rounded-[3px] bg-ink px-2 text-white" title="WSJF score">{t.wsjfScore}</span>
-              {t.name} <span className="text-base font-normal text-ink-soft"><EntityLink newTab code={t.code} />, {t.isNew ? "new" : "existing"}, for <EntityLink newTab code={t.milestoneCode} /></span>
+              <span className="rounded-lg bg-ink px-2 text-on-ink" title="WSJF score">{t.wsjfScore}</span>
+              {t.name} <span className="text-base font-normal text-ink-soft"><EntityLink newTab id={t.code} />, {t.isNew ? "new" : "existing"}, for <EntityLink newTab id={t.milestoneCode} /></span>
             </h3>
             <p className="mt-2">{t.customerValueObjective}</p>
             <p className="text-sm text-ink-soft">
@@ -220,12 +219,12 @@ export function ProposalDialog({ proposal: p, onClose, onApplied }: {
             <div className="mt-3 grid gap-4 md:grid-cols-2">
               {p.sprints.filter((s) => s.releaseTrainCode === t.code).map((s) => (
                 <div key={s.code} data-entity={s.code} className="bg-paper p-3">
-                  <p className="font-bold">{s.name} <span className="font-normal text-ink-soft"><EntityLink newTab code={s.code} />{s.isNew && ", new"}</span></p>
-                  <p className="text-sm">{shortDate(s.startDate)} to {shortDate(s.endDate)}, supports <EntityLink newTab code={s.waterfallTaskCode} /></p>
+                  <p className="font-semibold">{s.name} <span className="font-normal text-ink-soft"><EntityLink newTab id={s.code} />{s.isNew && ", new"}</span></p>
+                  <p className="text-sm">{shortDate(s.startDate)} to {shortDate(s.endDate)}, supports <EntityLink newTab id={s.waterfallTaskCode} /></p>
                   {itemList(itemsIn(t.code, s.code))}
                 </div>
               ))}
-              {itemsIn(t.code, null).length > 0 && <div className="bg-paper p-3"><p className="font-bold">Across sprints</p>{itemList(itemsIn(t.code, null))}</div>}
+              {itemsIn(t.code, null).length > 0 && <div className="bg-paper p-3"><p className="font-semibold">Across sprints</p>{itemList(itemsIn(t.code, null))}</div>}
             </div>
           </section>
         ))}

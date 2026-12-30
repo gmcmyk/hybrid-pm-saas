@@ -1,18 +1,18 @@
-/** Pinned views, kept in this browser. */
+/** Pinned projects, kept in this browser. */
 import { useSyncExternalStore } from "react";
 
 export const PINS_KEY = "hybrid_pm_pinned_items";
 export interface Pin {
   href: string;
   label: string;
-  /** Pins are only shown to people who can open their project. */
   projectId: string;
 }
 
+/** Earlier versions could also pin a single view. Only whole projects count now. */
 const isPin = (value: unknown): value is Pin => {
   const pin = value as Partial<Pin> | null;
   return typeof pin === "object" && pin !== null && typeof pin.label === "string" && typeof pin.projectId === "string"
-    && typeof pin.href === "string" && pin.href.startsWith("/projects/");
+    && pin.href === `/projects/${pin.projectId}`;
 };
 
 /** Reads stored pins. Anything unreadable is dropped. */

@@ -1,6 +1,6 @@
 import type { Workspace } from "@hybrid-pm/shared";
 import { describe, expect, it } from "vitest";
-import { buildBacklogTree, epicOf } from "./backlogTree";
+import { buildBacklogTree } from "./backlogTree";
 import { readableDates } from "./format";
 import { createTimeline } from "./timeline";
 
@@ -28,11 +28,5 @@ describe("backlog tree", () => {
     const tree = buildBacklogTree(items);
     expect(tree.map((n) => n.item.code)).toEqual(["EP-1", "BUG-1"]);
     expect(tree[0]!.children[0]!.children[0]!.item.code).toBe("US-1");
-  });
-
-  it("finds the closest epic", () => {
-    const byCode = new Map(items.map((i) => [i.code, i]));
-    expect(epicOf(items[0]!, byCode)?.code).toBe("EP-1");
-    expect(epicOf(items[3]!, byCode)).toBeUndefined();
   });
 });

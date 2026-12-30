@@ -26,11 +26,11 @@ export function getTourSteps({ homeRoute, projectId }: { homeRoute: string; proj
       stepNumber: 1,
       title: "Pick a role and see its view",
       roleBadge: "Everyone",
-      plainEnglishSummary: "The sidebar and the home screen fit each role, so nobody digs through someone else's tools. While the app is in development, you can try every role yourself.",
+      plainEnglishSummary: "Each role sees the actions it can use and its own tasks. While the app is in development, you can try every role yourself.",
       bullets: [
-        "Find the yellow switcher at the bottom of the sidebar.",
+        "Find Act as at the bottom of the sidebar.",
         "Pick a person. Each one is listed with their role.",
-        "Watch the links and today's top tasks change to fit, then ask for something on the home screen.",
+        "Watch the task count and the links change to fit, then ask for something on the home screen.",
       ],
       proTip: "The server checks permissions on every request. A hidden button is a convenience, not the lock on the door.",
       targetRoute: homeRoute,
@@ -93,7 +93,7 @@ export function getTourSteps({ homeRoute, projectId }: { homeRoute: string; proj
       bullets: [
         "Read the overrun banner first, then the red bars: any delay there delays the project.",
         "Select a bar or milestone to see what depends on it and which payments are at risk.",
-        "On Release trains, ask AI for a new plan. Review it, then save or discard it.",
+        "On Release Train, ask AI for a new plan. Review it, then save or discard it.",
       ],
       proTip: "AI never calculates a date. It suggests groups and scores, and a tested scheduling engine works out every date and the critical path.",
       targetRoute: inProject("gantt"),
@@ -104,14 +104,14 @@ export function getTourSteps({ homeRoute, projectId }: { homeRoute: string; proj
       stepNumber: 6,
       title: "Start the day on what matters",
       roleBadge: "Developers & Team",
-      plainEnglishSummary: "My Daily Triage ranks your tasks each morning and shows which ones hold up a payment or the critical path. Moving a card is the only status report you need to give.",
+      plainEnglishSummary: "Today's Top Tasks ranks your work across every project, with whatever holds up a payment near the top. Ticking a task off is the only status report you need to give.",
       bullets: [
-        "Read your morning focus and start with number 1.",
-        "Copy the standup draft into your team chat.",
-        "Drag each card along the board until it reaches Done.",
+        "Open Today's Top Tasks and start at the top.",
+        "Tick each task off when it is done.",
+        "Ask for a briefing to get next steps and a standup draft.",
       ],
-      proTip: "The board and the timeline share the same data. Move a card to Done and its warnings clear, while the task on the Gantt counts it as finished.",
-      targetRoute: inProject("my-work"),
+      proTip: "The board and the timeline share the same data. Finish a task and its warnings clear, while the bar on the Gantt counts it as done.",
+      targetRoute: "/tasks/today",
       canOpen: isMember,
       illustration: <MyWorkPicture />,
     },
@@ -133,7 +133,7 @@ function Picture({ label, children }: { label: string; children: ReactNode }) {
 function T({ x, y, children, bold = false, middle = false, className = "fill-ink" }: {
   x: number; y: number; children: ReactNode; bold?: boolean; middle?: boolean; className?: string;
 }) {
-  return <text x={x} y={y} textAnchor={middle ? "middle" : "start"} className={`${className} ${bold ? "font-extrabold" : ""}`}>{children}</text>;
+  return <text x={x} y={y} textAnchor={middle ? "middle" : "start"} className={`${className} ${bold ? "font-semibold" : ""}`}>{children}</text>;
 }
 
 const Sheet = ({ x, y, w, h }: { x: number; y: number; w: number; h: number }) => <rect x={x} y={y} width={w} height={h} className="fill-sheet stroke-line" />;
@@ -149,14 +149,14 @@ function Person({ x, y, className = "fill-rail" }: { x: number; y: number; class
 }
 
 function RolesPicture() {
-  const views = [["System Admin", "Organizations"], ["Project Admin", "Timeline and settings"], ["Product Owner", "Release trains"], ["Developer", "My work"]] as const;
+  const views = [["System Admin", "Organizations"], ["Project Admin", "Timeline and settings"], ["Product Owner", "Release trains"], ["Developer", "Today's tasks"]] as const;
   return (
-    <Picture label="The yellow role switcher in the sidebar. Each role has a view made for it.">
+    <Picture label="The role switcher in the sidebar. Each role has a view made for it.">
       <rect x={20} y={20} width={400} height={36} className="fill-plate" />
-      <T x={32} y={43} bold>Act as</T>
+      <T x={32} y={43} bold className="fill-plate-ink">Act as</T>
       <rect x={88} y={25} width={84} height={26} rx={3} className="fill-ink" />
-      <T x={130} y={43} bold middle className="fill-white">Developer</T>
-      <rect x={284} y={25} width={126} height={26} rx={3} className="fill-white stroke-ink" />
+      <T x={130} y={43} bold middle className="fill-on-ink">Developer</T>
+      <rect x={284} y={25} width={126} height={26} rx={3} className="fill-sheet stroke-ink" />
       <T x={294} y={43}>Tomás Rivera</T>
       <path d="M392 35l5 6l5-6" fill="none" strokeWidth={2} className="stroke-ink" />
       <Arrow from={[220, 62]} to={[220, 92]} />
@@ -167,8 +167,8 @@ function RolesPicture() {
           <g key={role}>
             <rect x={20} y={y} width={400} height={44} className={active ? "fill-ink" : "fill-sheet stroke-line"} />
             <Person x={44} y={y + 21} className={active ? "fill-plate" : "fill-rail"} />
-            <T x={68} y={y + 27} bold className={active ? "fill-white" : "fill-ink"}>{role}</T>
-            <T x={210} y={y + 27} className={active ? "fill-white" : "fill-ink-soft"}>{view}</T>
+            <T x={68} y={y + 27} bold className={active ? "fill-on-ink" : "fill-ink"}>{role}</T>
+            <T x={210} y={y + 27} className={active ? "fill-on-ink" : "fill-ink-soft"}>{view}</T>
           </g>
         );
       })}
@@ -197,7 +197,7 @@ function CopyOnCreatePicture() {
       <T x={280} y={43} bold>Project A</T>
       {stack(280, 56)}
       <rect x={280} y={86} width={112} height={24} className="fill-clear" />
-      <T x={336} y={103} bold middle className="fill-white">Own board</T>
+      <T x={336} y={103} bold middle className="fill-on-ink">Own board</T>
       <Sheet x={268} y={180} w={152} h={142} />
       <T x={280} y={205} bold>Project B</T>
       {stack(280, 218)}
@@ -215,7 +215,7 @@ function TeamPicture() {
     <Picture label="A team list with active and blocked members, above three AI presets: Balanced, High Precision and Cost Optimized.">
       <T x={20} y={32} bold>Team</T>
       <rect x={344} y={14} width={76} height={26} rx={3} className="fill-ink" />
-      <T x={382} y={32} bold middle className="fill-white">Invite</T>
+      <T x={382} y={32} bold middle className="fill-on-ink">Invite</T>
       {people.map(([name, role, status], i) => {
         const y = 48 + i * 42;
         const blocked = status === "Blocked";
@@ -236,7 +236,7 @@ function TeamPicture() {
         return (
           <g key={name}>
             <rect x={x} y={220} width={128} height={100} strokeWidth={chosen ? 3 : 1} className={`fill-sheet ${chosen ? "stroke-ink" : "stroke-line"}`} />
-            <circle cx={x + 18} cy={240} r={7} strokeWidth={2} className="fill-white stroke-ink" />
+            <circle cx={x + 18} cy={240} r={7} strokeWidth={2} className="fill-sheet stroke-ink" />
             {chosen && <circle cx={x + 18} cy={240} r={3.5} className="fill-ink" />}
             <T x={x + 12} y={272} bold>{name}</T>
             {[0, 1, 2].map((n) => <rect key={n} x={x + 12 + n * 34} y={290} width={28} height={10} className={n < strength ? "fill-rail" : "fill-line"} />)}
@@ -258,7 +258,7 @@ function TwoWaysInPicture() {
       {[1, 2, 3, 4, 5].map((n) => (
         <g key={n}>
           <rect x={30 + (n - 1) * 33} y={134} width={29} height={18} className={n === 1 ? "fill-clear" : "fill-clear-pale"} />
-          <T x={44 + (n - 1) * 33} y={148} middle className={n === 1 ? "fill-white" : "fill-ink"}>{n}</T>
+          <T x={44 + (n - 1) * 33} y={148} middle className={n === 1 ? "fill-on-ink" : "fill-ink"}>{n}</T>
         </g>
       ))}
       <rect x={30} y={164} width={166} height={28} className="fill-rail-pale" />
@@ -267,8 +267,8 @@ function TwoWaysInPicture() {
       <T x={234} y={32} bold>AI coach</T>
       <Sheet x={234} y={44} w={186} h={158} />
       <rect x={272} y={56} width={138} height={42} className="fill-ink" />
-      <T x={282} y={73} className="fill-white">We launch in June,</T>
-      <T x={282} y={90} className="fill-white">with one payment.</T>
+      <T x={282} y={73} className="fill-on-ink">We launch in June,</T>
+      <T x={282} y={90} className="fill-on-ink">with one payment.</T>
       <rect x={244} y={108} width={146} height={42} className="fill-rail-pale" />
       <T x={254} y={125}>Drafted. What must</T>
       <T x={254} y={142}>be ready first?</T>
@@ -277,8 +277,8 @@ function TwoWaysInPicture() {
       <Arrow from={[113, 210]} to={[113, 250]} />
       <Arrow from={[327, 210]} to={[327, 250]} />
       <rect x={20} y={260} width={400} height={60} className="fill-ink" />
-      <T x={220} y={286} bold middle className="fill-white">One checked project plan</T>
-      <T x={220} y={306} middle className="fill-white">Dates and links verified before anything is saved</T>
+      <T x={220} y={286} bold middle className="fill-on-ink">One checked project plan</T>
+      <T x={220} y={306} middle className="fill-on-ink">Dates and links verified before anything is saved</T>
     </Picture>
   );
 }
@@ -288,20 +288,20 @@ function TimelinePicture() {
     <Picture label="A timeline with red critical path bars and a paid milestone. A banner warns that a sprint ends 2 days late, and AI proposes a new plan to review.">
       <rect x={20} y={18} width={400} height={38} className="fill-signal-pale" />
       <rect x={20} y={18} width={5} height={38} className="fill-signal" />
-      <T x={36} y={42}><tspan className="font-extrabold">Sprint 4 ends 2 days late</tspan> for a paid milestone</T>
+      <T x={36} y={42}><tspan className="font-semibold">Sprint 4 ends 2 days late</tspan> for a paid milestone</T>
       <Sheet x={20} y={68} w={400} h={150} />
       {[120, 220, 320].map((x) => <path key={x} d={`M${x} 68V218`} className="stroke-line" />)}
       <path d="M40 98H318" strokeWidth={6} className="stroke-ink" />
       <path d="M332 98H352" strokeWidth={4} strokeDasharray="4 3" className="stroke-signal" />
       <path d="M354 84V112" strokeWidth={4} className="stroke-signal" />
       <circle cx={320} cy={98} r={13} strokeWidth={4} className="fill-plate stroke-ink" />
-      <T x={320} y={103} bold middle>$</T>
+      <T x={320} y={103} bold middle className="fill-plate-ink">$</T>
       <rect x={40} y={124} width={130} height={22} className="fill-signal" />
-      <T x={48} y={140} bold className="fill-white">Design</T>
+      <T x={48} y={140} bold className="fill-on-ink">Design</T>
       <rect x={170} y={152} width={150} height={22} className="fill-signal" />
-      <T x={178} y={168} bold className="fill-white">Build</T>
+      <T x={178} y={168} bold className="fill-on-ink">Build</T>
       <rect x={170} y={124} width={90} height={22} className="fill-rail" />
-      <T x={178} y={140} bold className="fill-white">Migrate</T>
+      <T x={178} y={140} bold className="fill-on-ink">Migrate</T>
       <rect x={210} y={188} width={136} height={8} className="fill-ink-soft" />
       <rect x={346} y={188} width={8} height={8} className="fill-signal" />
       <T x={40} y={198} className="fill-ink-soft">Sprint 4</T>
@@ -310,7 +310,7 @@ function TimelinePicture() {
       <T x={34} y={282} bold>AI proposes new trains</T>
       <T x={34} y={303} className="fill-ink-soft">You review before it saves</T>
       <rect x={244} y={273} width={78} height={30} rx={3} className="fill-ink" />
-      <T x={283} y={293} bold middle className="fill-white">Save</T>
+      <T x={283} y={293} bold middle className="fill-on-ink">Save</T>
       <rect x={330} y={273} width={78} height={30} rx={3} className="fill-sheet stroke-ink" />
       <T x={369} y={293} bold middle>Discard</T>
     </Picture>
@@ -321,12 +321,12 @@ function MyWorkPicture() {
   return (
     <Picture label="The morning focus puts work that blocks a paid milestone first. Dragging its card to Done updates the progress shown on the Gantt.">
       <rect x={20} y={18} width={400} height={28} className="fill-ink" />
-      <T x={32} y={37} bold className="fill-white">Morning focus</T>
+      <T x={32} y={37} bold className="fill-on-ink">Morning focus</T>
       <rect x={20} y={46} width={400} height={62} className="fill-sheet stroke-line" />
       <T x={34} y={86} bold className="fill-ink text-[24px]">1</T>
       <T x={62} y={70} bold>Sign in with an email link</T>
       <rect x={62} y={78} width={184} height={22} rx={3} className="fill-plate" />
-      <T x={154} y={94} bold middle>$ Blocks Paid Milestone</T>
+      <T x={154} y={94} bold middle className="fill-plate-ink">$ Blocks Paid Milestone</T>
       {["In Progress", "In Review", "Done"].map((name, i) => (
         <g key={name}>
           <rect x={20 + i * 136} y={122} width={128} height={104} className="fill-rail-pale" />
@@ -343,7 +343,7 @@ function MyWorkPicture() {
       <T x={20} y={250} bold>The Gantt updates itself</T>
       <Sheet x={20} y={264} w={400} h={56} />
       <rect x={34} y={280} width={330} height={24} className="fill-signal" />
-      <T x={44} y={297} bold className="fill-white">Build the portal, 4 of 7 done</T>
+      <T x={44} y={297} bold className="fill-on-ink">Build the portal, 4 of 7 done</T>
     </Picture>
   );
 }

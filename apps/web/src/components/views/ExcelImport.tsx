@@ -36,17 +36,16 @@ export function ExcelImport() {
   };
 
   return (
-    <section className="bg-sheet p-5">
-      <h2 className="text-2xl">Import from Excel</h2>
-      <p className="mt-1 max-w-[60ch]">Fill in the template, then drop it here. If any row has a problem, nothing is imported until it is fixed.</p>
-      <a href={EXCEL_TEMPLATE_URL} download className="mt-4 inline-flex min-h-10 items-center gap-2 rounded-[3px] border border-ink px-4 font-bold hover:bg-rail-pale">
+    <section>
+      <p className="max-w-[60ch]">Fill in the template, then drop it here. If any row has a problem, nothing is imported until it is fixed.</p>
+      <a href={EXCEL_TEMPLATE_URL} download className="mt-4 inline-flex min-h-9 items-center gap-2 rounded-lg border border-line px-3.5 font-medium hover:bg-hover">
         <Download aria-hidden className="size-4" /> Download the template
       </a>
       <div
         onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
         onDragLeave={() => setDragging(false)}
         onDrop={(e) => { e.preventDefault(); setDragging(false); send(e.dataTransfer.files[0]); }}
-        className={`mt-4 flex flex-col items-center gap-3 border-2 border-dashed px-4 py-9 text-center ${dragging ? "border-rail bg-rail-pale" : "border-ink-soft"}`}
+        className={`mt-4 flex flex-col items-center gap-3 rounded-2xl border border-dashed px-4 py-9 text-center ${dragging ? "border-rail bg-rail-pale" : "border-ink-soft"}`}
       >
         <FileSpreadsheet aria-hidden className="size-9 text-rail" />
         <p>{upload.busy ? `Checking ${fileName}` : "Drop an .xlsx file here"}</p>
@@ -71,7 +70,7 @@ export function ImportOutcome({ result, onResult }: { result: ImportResult; onRe
   if (result.reason === "dependency_cycle") {
     return (
       <Notice tone="signal" title="Some rows wait for each other in a circle">
-        {result.cyclePath.map((code, i) => <span key={i}>{i > 0 && " blocks "}<EntityLink newTab code={code} /></span>)}. Remove one of these links in Excel, then import the file again.
+        {result.cyclePath.map((code, i) => <span key={i}>{i > 0 && " blocks "}<EntityLink newTab id={code} /></span>)}. Remove one of these links in Excel, then import the file again.
       </Notice>
     );
   }
@@ -113,7 +112,7 @@ function RepairTable({ failure, onResult }: { failure: ValidationFailure; onResu
         {rawSheets ? "Fix the cells here, or correct the file in Excel and import it again." : "Correct the file in Excel, then import it again."}
       </Notice>
       {rawSheets && (
-        <div className="mt-4 border-l-4 border-rail bg-rail-pale px-4 py-3">
+        <div className="mt-4 rounded-xl bg-rail-pale px-4 py-3">
           <h3>AI auto-fix suggestions</h3>
           {suggestions === null ? (
             <p className="mt-1">AI can suggest values for typos, broken references and unclear dates. You review each one.</p>
@@ -122,7 +121,7 @@ function RepairTable({ failure, onResult }: { failure: ValidationFailure; onResu
           ) : (
             <p className="mt-1">{suggestions.size} of {cells.length} filled in below. Change or clear any you disagree with.</p>
           )}
-          {suggest.error && <p role="alert" className="mt-1 font-bold text-signal">{suggest.error}</p>}
+          {suggest.error && <p role="alert" className="mt-1 font-semibold text-signal">{suggest.error}</p>}
           <Button className="mt-3" busy={suggest.busy} onClick={askAi} icon={<Sparkles aria-hidden className="size-4" />}>
             {suggestions === null ? "Suggest fixes" : "Suggest again"}
           </Button>

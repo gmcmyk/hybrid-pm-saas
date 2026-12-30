@@ -10,7 +10,7 @@ import { getBriefing } from "@/lib/briefing";
 import { askCoach, codesInDraft, EMPTY_CONVERSATION, loadCoach, saveCoach } from "@/lib/coach";
 import { entitiesOf, splitCodes } from "@/lib/entities";
 import { readableDates } from "@/lib/format";
-import { topPriorities } from "@/lib/priorities";
+import { myTasks, openWork } from "@/lib/priorities";
 import { useSession } from "@/lib/session";
 import { type Artifact, type Turn, useThread } from "@/lib/thread";
 import { useWorkspace } from "@/lib/workspace";
@@ -32,9 +32,9 @@ const CAPABILITY: Partial<Record<Artifact["kind"], AiCapability>> = {
 const NO_CODES: readonly string[] = [];
 
 /** A prompt box that becomes a conversation with a live view beside it. */
-export function HomeCanvas() {
+export function HomeCanvas({ inProject = false }: { inProject?: boolean }) {
   const { api, user } = useSession();
-  const { workspace, reload, can, openWorkItem } = useWorkspace();
+  const { workspace, reload, can } = useWorkspace();
   const { project, me } = workspace;
   const { thread, change, reset } = useThread(`${user.id}:${project.id}`);
   const [text, setText] = useState("");
@@ -103,8 +103,7 @@ export function HomeCanvas() {
         if (!entity) {
           return say({ text: "I cannot answer that yet. I can show what threatens your milestones, rank or plan release trains, brief you on your day, import a workbook, or draft a plan with you. You can also ask about a code, such as one from your board." });
         }
-        if (entity.kind === "work_item") openWorkItem(entity.code);
-        return say({ text: `${entity.code} is “${entity.name}”. Select the code to open it.`, ...((entity.kind === "milestone" || entity.kind === "task") && { artifact: { kind: "gantt" } }) });
+        return say({ text: `${entity.code} is “${entity.name}”. Select the code to open it.`, ...((entity.type === "milestone" || entity.type === "task") && { artifact: { kind: "gantt" } }) });
       }
     }
   };
@@ -135,7 +134,7 @@ export function HomeCanvas() {
     api.importExcel(project.id, file).then(showImport).catch((cause: unknown) => say({ text: errorMessage(cause), failed: true }));
   };
 
-  // Sidebar links start a conversation with ?ask=.
+  // A link can start a conversation with ?ask=.
   const params = useSearchParams();
   const pathname = usePathname();
   const router = useRouter();
@@ -169,14 +168,14 @@ export function HomeCanvas() {
     <ul aria-label="Starters" className="flex flex-wrap justify-center gap-2">
       {starters.map((s) => (
         <li key={s.intent}>
-          <button type="button" disabled={pending !== null} onClick={() => submit(s.prompt, s.intent)} className="min-h-10 rounded-full border border-line bg-sheet px-4 hover:border-ink disabled:opacity-50">{s.prompt}</button>
+          <button type="button" disabled={pending !== null} onClick={() => submit(s.prompt, s.intent)} className="min-h-[34px] rounded-full border border-line px-3.5 text-[13.5px] hover:bg-hover disabled:opacity-50">{s.prompt}</button>
         </li>
       ))}
     </ul>
   );
 
   return (
-    <main className={`grid transition-[grid-template-columns] duration-500 ease-out lg:h-[calc(100dvh-3.5rem-var(--tour,0rem))] ${artifact ? "lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]" : "lg:grid-cols-[minmax(0,2fr)_minmax(0,0fr)]"}`}>
+    <main className={`grid transition-[grid-template-columns] duration-300 ease-out ${inProject ? "lg:h-[calc(100dvh-5.5rem-var(--tour,0rem))]" : "lg:h-[calc(100dvh-3rem-var(--tour,0rem))]"} ${artifact ? "lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]" : "lg:grid-cols-[minmax(0,2fr)_minmax(0,0fr)]"}`}>
       <div className="flex min-h-0 min-w-0 flex-col">
         {started ? (
           <>
@@ -188,19 +187,19 @@ export function HomeCanvas() {
               </div>
             </div>
             <div role="log" aria-label="Conversation" className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6">
-              <div className="mx-auto max-w-2xl space-y-5">
+              <div className="mx-auto max-w-[712px] space-y-5">
                 {turns.map((turn, i) => <TurnView key={i} turn={turn} draftCodes={artifact?.kind === "coach" ? draftCodes : NO_CODES} onShow={(a) => change({ artifact: a })} />)}
                 {pending && <p role="status" className="animate-pulse text-ink-soft">{pending}</p>}
                 <div ref={end} />
               </div>
             </div>
-            <div className="mx-auto w-full max-w-2xl space-y-3 px-4 pb-4 sm:px-6">
+            <div className="mx-auto w-full max-w-[760px] space-y-3 px-4 pb-4 sm:px-6">
               {!pending && !coaching && !artifact && chips}
               {composer}
             </div>
           </>
         ) : (
-          <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center gap-6 px-4 py-12 sm:px-6 lg:pb-[14vh]">
+          <div className="mx-auto flex w-full max-w-[760px] flex-1 flex-col justify-center gap-6 px-6 py-12 md:py-16 lg:pb-[16vh]">
             <Greeting />
             {composer}
             {chips}
@@ -228,7 +227,7 @@ export function HomeCanvas() {
 
 function TurnView({ turn, draftCodes, onShow }: { turn: Turn; draftCodes: readonly string[]; onShow: (artifact: Artifact) => void }) {
   if (turn.role === "user") {
-    return <div className="flex justify-end"><p className="max-w-[85%] rounded-2xl rounded-br-sm bg-ink px-4 py-2.5 whitespace-pre-wrap text-white"><span className="sr-only">You: </span>{turn.text}</p></div>;
+    return <div className="flex justify-end"><p className="max-w-[85%] rounded-2xl bg-hover px-4 py-2.5 whitespace-pre-wrap"><span className="sr-only">You: </span>{turn.text}</p></div>;
   }
   if (turn.failed) return <Notice tone="signal" title="That did not work"><LinkedText text={turn.text} /></Notice>;
   const { artifact } = turn;
@@ -236,7 +235,7 @@ function TurnView({ turn, draftCodes, onShow }: { turn: Turn; draftCodes: readon
     <div>
       <p className="whitespace-pre-wrap"><span className="sr-only">Hybrid PM: </span><LinkedText text={turn.text} draftCodes={draftCodes} /></p>
       {artifact && (
-        <button type="button" onClick={() => onShow(artifact)} className="mt-2 min-h-9 rounded-full border border-line bg-sheet px-3 text-sm font-bold hover:border-ink">Show {ARTIFACTS[artifact.kind].title}</button>
+        <button type="button" onClick={() => onShow(artifact)} className="mt-2 min-h-[34px] rounded-full border border-line px-3 text-[13.5px] hover:bg-hover">Show {ARTIFACTS[artifact.kind].title}</button>
       )}
     </div>
   );
@@ -246,17 +245,20 @@ function Greeting() {
   const { user } = useSession();
   const { workspace } = useWorkspace();
   const hour = new Date().getHours();
-  const { scope, priorities } = topPriorities(workspace, toIsoDate(new Date()), Infinity);
+  const today = toIsoDate(new Date());
+  const { today: active, later, watching } = myTasks([workspace], today);
+  const mine = [...active, ...later];
+  const priorities = watching.length > 0 ? openWork(workspace, today) : mine;
   const overdue = priorities.filter((p) => p.isOverdue).length;
   const overruns = workspace.scheduleWarnings.length;
   const status =
     workspace.milestones.length === 0 ? `${workspace.project.name} has no plan yet.`
-    : scope === "mine" ? `You have ${priorities.length} open ${priorities.length === 1 ? "item" : "items"} in ${workspace.project.name}${overdue > 0 ? `, ${overdue} overdue` : ""}.`
+    : watching.length === 0 ? `You have ${priorities.length} open ${priorities.length === 1 ? "item" : "items"} in ${workspace.project.name}${overdue > 0 ? `, ${overdue} overdue` : ""}.`
     : `${workspace.project.name} has ${overruns === 0 ? "no schedule overruns" : `${overruns} schedule ${overruns === 1 ? "overrun" : "overruns"}`} and ${overdue} overdue work ${overdue === 1 ? "item" : "items"}.`;
   return (
     <header className="text-center">
-      <h1 className="text-4xl">Good {hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening"}, {user.name.split(" ")[0]}</h1>
-      <p className="mt-2 text-lg text-ink-soft">{status}</p>
+      <h1 className="text-[32px]">Good {hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening"}, {user.name.split(" ")[0]}</h1>
+      <p className="mt-2 text-ink-soft">{status}</p>
     </header>
   );
 }

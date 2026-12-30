@@ -1,5 +1,5 @@
 "use client";
-import type { CurrentUser, ProjectMembership } from "@hybrid-pm/shared";
+import type { CurrentUser } from "@hybrid-pm/shared";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { type ApiClient, ApiRequestError, createApiClient, errorMessage, listDevUsers } from "./apiClient";
 
@@ -60,12 +60,3 @@ export function SessionProvider({ children, fallback }: { children: ReactNode; f
   }
   return <SessionContext.Provider value={{ user, users, api, actAs, refreshUsers }}>{children}</SessionContext.Provider>;
 }
-
-/** The view a person lands on after switching to them inside a project, given what their role is for. */
-export function projectHome({ projectId, roleKey, isProjectAdmin, permissions }: ProjectMembership): string {
-  const view = isProjectAdmin || permissions.includes("plan:edit")
-    ? "gantt"
-    : roleKey === "product_owner" || permissions.includes("backlog:edit") ? "release-trains" : "my-work";
-  return `/projects/${projectId}/${view}`;
-}
-

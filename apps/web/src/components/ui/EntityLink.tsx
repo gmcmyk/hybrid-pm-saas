@@ -4,49 +4,64 @@ import { TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { type MouseEvent, type ReactNode, useEffect, useId, useMemo, useState } from "react";
-import { entitiesOf, type Entity, splitCodes } from "@/lib/entities";
+import { entitiesOf, type Entity, entityHref, type EntityType, splitCodes } from "@/lib/entities";
 import { amount, ITEM_TYPES, longDate, points, shortDate } from "@/lib/format";
-import { useWorkspace } from "@/lib/workspace";
+import { useSession } from "@/lib/session";
+import { useOptionalWorkspace, useWorkspace, useWorkspaces } from "@/lib/workspace";
 import { PaidPlate } from "../ui";
 
-const KINDS = { milestone: "Milestone", task: "Waterfall task", train: "Release train", sprint: "Sprint" } as const;
+const TYPES: Record<Exclude<EntityType, "epic" | "issue">, string> = {
+  project: "Project", milestone: "Milestone", task: "Waterfall task", train: "Release train", sprint: "Sprint",
+};
 
-/** One line of facts for the preview. */
-function describe(workspace: Workspace, { kind, code }: Entity): string {
-  switch (kind) {
+/** What the preview says under the name. */
+function describe(workspace: Workspace, { type, code }: Entity): { kind: string; facts: string } {
+  const kind = type === "epic" || type === "issue" ? "" : TYPES[type];
+  switch (type) {
     case "milestone": {
       const m = workspace.milestones.find((x) => x.code === code);
-      return m ? `Planned ${longDate(m.plannedDate)}${m.isPaidDeliverable ? ", paid deliverable" : ""}` : "";
+      return { kind, facts: m ? `Planned ${longDate(m.plannedDate)}${m.isPaidDeliverable ? ", paid deliverable" : ""}` : "" };
     }
     case "task": {
       const t = workspace.tasks.find((x) => x.code === code);
-      return t ? `${shortDate(t.plannedStart)} to ${shortDate(t.plannedEnd)}${t.isCriticalPath ? ", critical path" : ""}` : "";
+      return { kind, facts: t ? `${shortDate(t.plannedStart)} to ${shortDate(t.plannedEnd)}${t.isCriticalPath ? ", critical path" : ""}` : "" };
     }
     case "train": {
       const t = workspace.releaseTrains.find((x) => x.code === code);
-      return t?.wsjfScore == null ? "No WSJF score" : `WSJF score ${t.wsjfScore}`;
+      return { kind, facts: t?.wsjfScore == null ? "No WSJF score" : `WSJF score ${t.wsjfScore}` };
     }
     case "sprint": {
       const s = workspace.sprints.find((x) => x.code === code);
-      return s ? `${shortDate(s.startDate)} to ${shortDate(s.endDate)}` : "";
+      return { kind, facts: s ? `${shortDate(s.startDate)} to ${shortDate(s.endDate)}` : "" };
     }
-    case "work_item": {
+    case "epic":
+    case "issue": {
       const w = workspace.workItems.find((x) => x.code === code);
-      if (!w) return "";
+      if (!w) return { kind, facts: "" };
       const status = workspace.project.workflow.columns.find((c) => c.key === w.status)?.name ?? w.status;
-      return [status, w.storyPoints !== null && points(w.storyPoints), w.derivedDueDate && `due ${shortDate(w.derivedDueDate)}`].filter(Boolean).join(", ");
+      return {
+        kind: ITEM_TYPES[w.type],
+        facts: [status, w.storyPoints !== null && points(w.storyPoints), w.derivedDueDate && `due ${shortDate(w.derivedDueDate)}`].filter(Boolean).join(", "),
+      };
     }
+    case "project": return { kind, facts: "" };
   }
 }
 
-const LINK = "rounded-[2px] underline-offset-2 hover:underline focus-visible:underline";
+const LINK = "rounded-sm underline-offset-2 hover:underline focus-visible:underline";
+/** For links that stand on their own in a row. */
+export const PILL = "inline-block max-w-40 truncate rounded-md bg-paper px-2 py-0.5 text-[13px] text-ink-soft hover:bg-hover hover:text-ink";
 
 /**
- * A project code that always leads somewhere. Work items open the inspector, everything else opens
- * its own page. A code that is not saved yet, such as a row in a draft, shows its row on the page.
+ * A mention that leads to its canonical page. `id` is the project's own code, or the project id
+ * for a project. Without a `type`, the code is looked up. A code that is not saved yet, such as a
+ * row in a draft, shows its row on the page instead.
  */
-export function EntityLink({ code, children, className = "font-bold", newTab = false, onNavigate }: {
-  code: string;
+export function EntityLink({ type, id, projectId, children, className = "font-semibold", newTab = false, onNavigate }: {
+  type?: EntityType;
+  id: string;
+  /** Only needed outside a project's own pages. */
+  projectId?: string;
   /** Shown instead of the bare code. */
   children?: ReactNode;
   className?: string;
@@ -55,43 +70,44 @@ export function EntityLink({ code, children, className = "font-bold", newTab = f
   /** Runs before going to another page, for example to close a panel. */
   onNavigate?: () => void;
 }) {
-  const { workspace, openWorkItem } = useWorkspace();
-  const entity = entitiesOf(workspace).get(code);
+  const { user } = useSession();
+  const { entries } = useWorkspaces();
+  const here = useOptionalWorkspace()?.workspace.project.id;
   const tip = useTip();
+  const owner = type === "project" ? id : projectId ?? here;
+  const workspace = owner ? entries[owner]?.data : null;
+  const projectName = user.memberships.find((m) => m.projectId === id)?.projectName;
+  const entity: Entity | undefined =
+    type === "project" ? { type, code: id, name: projectName ?? "Project", href: entityHref(id, type, id) }
+    : (workspace && entitiesOf(workspace).get(id))
+      ?? (type && owner ? { type, code: id, name: id, href: entityHref(owner, type, id) } : undefined);
 
   if (!entity) {
     return (
       <>
-        <button type="button" {...tip.trigger} onClick={(e) => showRow(code, e.currentTarget)} className={`text-left ${LINK} ${className}`}>
-          {children ?? code}
+        <button type="button" {...tip.trigger} onClick={(e) => showRow(id, e.currentTarget)} className={`text-left ${LINK} ${className}`}>
+          {children ?? id}
         </button>
-        {tip.show(<>{code} is not saved in the project yet. Select it to find its row here.</>)}
+        {tip.show(<>{id} is not saved in the project yet. Select it to find its row here.</>)}
       </>
     );
   }
   const onClick = (event: MouseEvent) => {
     tip.hide();
-    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; // Opens a tab or window.
-    if (entity.kind === "work_item") {
-      event.preventDefault();
-      openWorkItem(code);
-    } else if (!newTab) {
-      openWorkItem(null);
-      onNavigate?.();
-    }
+    if (newTab || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; // This page stays open.
+    onNavigate?.();
   };
-  const type = entity.kind === "work_item"
-    ? ITEM_TYPES[workspace.workItems.find((w) => w.code === code)!.type]
-    : KINDS[entity.kind];
+  const about = workspace ? describe(workspace, entity) : null;
   return (
     <>
-      <Link
-        href={entity.href} {...tip.trigger} onClick={onClick} className={`${LINK} ${className}`}
-        {...(newTab && entity.kind !== "work_item" && { target: "_blank" })}
-      >
-        {children ?? code}
+      <Link href={entity.href} {...tip.trigger} onClick={onClick} className={`${LINK} ${className}`} {...(newTab && { target: "_blank" })}>
+        {children ?? (type === "project" ? entity.name : id)}
       </Link>
-      {tip.show(<><b className="block">{entity.name}</b>{type} {code}<span className="block">{describe(workspace, entity)}</span></>)}
+      {tip.show(
+        type === "project"
+          ? <><b className="block">{entity.name}</b>Open the project</>
+          : <><b className="block">{entity.name}</b>{about?.kind} {id}<span className="block">{about?.facts}</span></>,
+      )}
     </>
   );
 }
@@ -132,7 +148,7 @@ function useTip() {
       <span
         id={id} role="tooltip" popover="manual" ref={(el) => { if (el && !el.matches(":popover-open")) el.showPopover(); }}
         style={{ ...at, right: "auto", ...(at.top === undefined ? { top: "auto" } : { bottom: "auto" }) }}
-        className="pointer-events-none fixed m-0 w-max max-w-72 rounded-md bg-ink px-3 py-2 text-left text-sm leading-snug font-normal whitespace-normal text-white"
+        className="pointer-events-none fixed m-0 w-max max-w-72 rounded-md bg-ink px-3 py-2 text-left text-sm leading-snug font-normal whitespace-normal text-on-ink"
       >
         {content}
       </span>
@@ -148,28 +164,32 @@ export function LinkedText({ text, newTab = false, draftCodes = [] }: {
 }) {
   const { workspace } = useWorkspace();
   const parts = useMemo(() => splitCodes(text, new Set([...entitiesOf(workspace).keys(), ...draftCodes])), [text, workspace, draftCodes]);
-  return <>{parts.map((p, i) => (p.isCode ? <EntityLink key={i} code={p.text} newTab={newTab} /> : p.text))}</>;
+  return <>{parts.map((p, i) => (p.isCode ? <EntityLink key={i} id={p.text} newTab={newTab} /> : p.text))}</>;
 }
 
 /** Several codes, separated by commas. */
 export function EntityList({ codes, newTab = false }: { codes: readonly string[]; newTab?: boolean }) {
-  return <>{codes.map((code, i) => <span key={`${code}-${i}`}>{i > 0 && ", "}<EntityLink code={code} newTab={newTab} /></span>)}</>;
+  return <>{codes.map((code, i) => <span key={`${code}-${i}`}>{i > 0 && ", "}<EntityLink id={code} newTab={newTab} /></span>)}</>;
 }
 
 /** Badges come from the engine as "Blocks Paid Deliverable MS-2" or "Blocks Critical Path WF-2". */
 export function ImpactBadge({ badge }: { badge: string }) {
   const { workspace } = useWorkspace();
   const code = [...entitiesOf(workspace).keys()].filter((c) => badge.endsWith(` ${c}`)).sort((a, b) => b.length - a.length)[0];
-  const words = code ? badge.slice(0, -code.length) : badge;
-  const text = <span>{words}{code && <span className="whitespace-nowrap">{code}</span>}</span>;
-  const plate = badge.startsWith("Blocks Paid")
-    ? <PaidPlate><span className="mr-1">$</span>{text}</PaidPlate>
-    : (
-      <span className="inline-flex items-center gap-1 rounded-[3px] bg-signal px-1.5 py-px text-sm font-bold text-white">
-        <TriangleAlert aria-hidden className="size-3.5 shrink-0" /> {text}
-      </span>
-    );
-  return code ? <EntityLink code={code} className="inline-flex">{plate}</EntityLink> : plate;
+  const isPaid = badge.startsWith("Blocks Paid");
+  const plate = (
+    <span className={`inline-flex items-center gap-1 rounded-md px-1.5 text-[13px] font-medium whitespace-nowrap ${isPaid ? "bg-plate text-plate-ink" : "bg-signal-pale text-signal"}`}>
+      {isPaid ? <span aria-hidden>$</span> : <TriangleAlert aria-hidden className="size-3 shrink-0" />}
+      <span className="sr-only">{code ? badge.slice(0, -code.length) : ""}</span>{code ?? badge}
+    </span>
+  );
+  return code ? <EntityLink id={code} className="inline-flex">{plate}</EntityLink> : plate;
+}
+
+/** The one badge that matters most: a payment, or else the critical path. */
+export function TopImpact({ badges }: { badges: readonly string[] }) {
+  const top = badges.find((b) => b.startsWith("Blocks Paid")) ?? badges[0];
+  return top ? <ImpactBadge badge={top} /> : null;
 }
 
 /** The paid milestones that slip if this one does, and how they are connected. */
@@ -186,7 +206,7 @@ export function PaidImpact({ code, onNavigate }: { code: string; onNavigate?: ()
   const isPaidMilestone = milestones.some((m) => m.code === code && m.isPaidDeliverable);
   const go = onNavigate && { onNavigate };
   return (
-    <section className="rounded-md bg-paper p-4">
+    <section className="rounded-xl bg-paper p-4">
       <h3 className="mb-2">If {code} slips</h3>
       {impact.threatenedPaidMilestones.length === 0 ? (
         <p>{isPaidMilestone ? "It is a paid milestone itself. No later one depends on it." : "No paid milestone depends on it."}</p>
@@ -195,15 +215,15 @@ export function PaidImpact({ code, onNavigate }: { code: string; onNavigate?: ()
           {impact.threatenedPaidMilestones.map((m) => (
             <li key={m.milestoneId}>
               <PaidPlate>{m.paymentAmount === null ? "$ Paid" : `$ ${amount(m.paymentAmount)}`}</PaidPlate>{" "}
-              <EntityLink code={m.milestoneId} {...go} /> {milestones.find((x) => x.code === m.milestoneId)?.name}
+              <EntityLink id={m.milestoneId} {...go} /> {milestones.find((x) => x.code === m.milestoneId)?.name}
               <span className="block text-sm text-ink-soft">
-                Through {m.path.map((step, i) => <span key={step}>{i > 0 && ", "}<EntityLink code={step} className="" {...go} /></span>)}
+                Through {m.path.map((step, i) => <span key={step}>{i > 0 && ", "}<EntityLink id={step} className="" {...go} /></span>)}
               </span>
             </li>
           ))}
         </ul>
       )}
-      {impact.totalPaymentAtRisk > 0 && <p className="mt-3 font-bold">{amount(impact.totalPaymentAtRisk)} in payments at risk</p>}
+      {impact.totalPaymentAtRisk > 0 && <p className="mt-3 font-semibold">{amount(impact.totalPaymentAtRisk)} in payments at risk</p>}
     </section>
   );
 }

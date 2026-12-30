@@ -16,16 +16,3 @@ export function buildBacklogTree(items: readonly WorkItem[]): BacklogNode[] {
   }
   return roots;
 }
-
-/** The closest epic above an item. */
-export function epicOf(item: WorkItem, byCode: ReadonlyMap<string, WorkItem>): WorkItem | undefined {
-  const seen = new Set<string>();
-  for (let code = item.parentCode; code !== null && !seen.has(code); ) {
-    seen.add(code);
-    const parent = byCode.get(code);
-    if (!parent) return undefined;
-    if (parent.type === "epic") return parent;
-    code = parent.parentCode;
-  }
-  return undefined;
-}

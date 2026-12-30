@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Loading, Notice } from "@/components/ui";
 import { errorMessage } from "./apiClient";
+import { projectIdIn } from "./paths";
 import { useSession } from "./session";
 
 // ---------------------------------------------------------------------------
@@ -56,7 +57,7 @@ export function WorkspacesProvider({ children }: { children: ReactNode }) {
   }, [api]);
   const open = useCallback((projectId: string) => running.current.get(projectId) ?? reload(projectId), [reload]);
 
-  const fromPath = /^\/projects\/([^/]+)/.exec(usePathname())?.[1] ?? null;
+  const fromPath = projectIdIn(usePathname());
   const [chosen, chooseProject] = useState<string | null>(null);
   useEffect(() => {
     if (fromPath) chooseProject(fromPath);
@@ -64,11 +65,35 @@ export function WorkspacesProvider({ children }: { children: ReactNode }) {
   const remembered = user.memberships.some((m) => m.projectId === chosen) ? chosen : null;
   const currentProjectId = fromPath ?? remembered ?? user.memberships[0]?.projectId ?? null;
 
+  // Today's tasks and the status dots cover every project, so all are loaded, one after another.
+  const memberships = user.memberships.map((m) => m.projectId).join();
+  useEffect(() => {
+    let stopped = false;
+    void (async () => {
+      for (const id of memberships.split(",").filter(Boolean)) if (!stopped) await open(id);
+    })();
+    return () => {
+      stopped = true;
+    };
+  }, [memberships, open]);
+
   const value = useMemo(
     () => ({ entries, open, reload, currentProjectId, chooseProject }),
     [entries, open, reload, currentProjectId],
   );
   return <WorkspacesContext.Provider value={value}>{children}</WorkspacesContext.Provider>;
+}
+
+/** The user's projects that have loaded, in sidebar order, and how many are still on their way. */
+export function useMyWorkspaces() {
+  const { user } = useSession();
+  const { entries } = useWorkspaces();
+  const mine = user.memberships.map((m) => ({ membership: m, entry: entries[m.projectId] }));
+  return {
+    workspaces: mine.flatMap(({ entry }) => entry?.data ?? []),
+    failed: mine.filter(({ entry }) => entry?.error && !entry.data).map(({ membership }) => membership.projectName),
+    loading: mine.some(({ entry }) => !entry),
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -79,9 +104,6 @@ interface WorkspaceContextValue {
   workspace: Workspace;
   reload: () => Promise<void>;
   can: (...anyOf: Workspace["me"]["permissions"]) => boolean;
-  /** The work item whose details are open. */
-  openCode: string | null;
-  openWorkItem: (code: string | null) => void;
 }
 const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
 
@@ -91,10 +113,12 @@ export function useWorkspace(): WorkspaceContextValue {
   return value;
 }
 
+/** Null outside a project. */
+export const useOptionalWorkspace = () => useContext(WorkspaceContext);
+
 export function WorkspaceProvider({ projectId, children }: { projectId: string; children: ReactNode }) {
   const { user } = useSession();
   const { entries, open, reload: reloadProject } = useWorkspaces();
-  const [openCode, openWorkItem] = useState<string | null>(null);
   // Cached data shows at once, and is refreshed whenever a project is entered.
   useEffect(() => {
     void open(projectId);
@@ -114,5 +138,5 @@ export function WorkspaceProvider({ projectId, children }: { projectId: string; 
   if (!data) return <Loading label="Loading the project" />;
   const can: WorkspaceContextValue["can"] = (...anyOf) =>
     data.me.isProjectAdmin || anyOf.some((permission) => data.me.permissions.includes(permission));
-  return <WorkspaceContext.Provider value={{ workspace: data, reload, can, openCode, openWorkItem }}>{children}</WorkspaceContext.Provider>;
+  return <WorkspaceContext.Provider value={{ workspace: data, reload, can }}>{children}</WorkspaceContext.Provider>;
 }

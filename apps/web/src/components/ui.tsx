@@ -3,8 +3,8 @@ import { CircleAlert, CircleCheck, Info, LoaderCircle, TriangleAlert, X } from "
 import { type ButtonHTMLAttributes, type ReactNode, useEffect, useId, useRef } from "react";
 
 const BUTTONS = {
-  primary: "bg-ink text-white hover:bg-rail disabled:bg-ink-soft",
-  secondary: "border border-ink bg-sheet hover:bg-rail-pale disabled:border-line disabled:text-ink-soft",
+  primary: "bg-ink text-on-ink hover:opacity-85 disabled:opacity-40",
+  secondary: "border border-line bg-sheet hover:bg-hover disabled:border-line disabled:text-ink-soft",
   quiet: "underline underline-offset-4 decoration-line hover:decoration-ink disabled:text-ink-soft px-1!",
 };
 
@@ -17,7 +17,7 @@ export function Button({
       {...rest}
       disabled={disabled || busy}
       aria-busy={busy}
-      className={`inline-flex min-h-10 items-center justify-center gap-2 rounded-[3px] px-4 py-1.5 font-bold transition-colors disabled:cursor-not-allowed ${BUTTONS[variant]} ${className}`}
+      className={`inline-flex min-h-9 items-center justify-center gap-2 rounded-lg px-3.5 py-1 font-medium transition-colors disabled:cursor-not-allowed ${BUTTONS[variant]} ${className}`}
     >
       {busy ? <LoaderCircle aria-hidden className="size-4 shrink-0 animate-spin" /> : icon}
       {children}
@@ -28,7 +28,7 @@ export function Button({
 export function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
   return (
     <label className="block">
-      <span className="mb-1 block font-bold">{label}</span>
+      <span className="mb-1 block font-semibold">{label}</span>
       {children}
       {hint && <span className="mt-1 block text-sm text-ink-soft">{hint}</span>}
     </label>
@@ -36,19 +36,19 @@ export function Field({ label, hint, children }: { label: string; hint?: string;
 }
 
 const TONES = {
-  signal: { box: "border-signal bg-signal-pale", Icon: CircleAlert },
-  amber: { box: "border-amber bg-amber-pale", Icon: TriangleAlert },
-  clear: { box: "border-clear bg-clear-pale", Icon: CircleCheck },
-  info: { box: "border-rail bg-rail-pale", Icon: Info },
+  signal: { box: "bg-signal-pale", Icon: CircleAlert },
+  amber: { box: "bg-amber-pale", Icon: TriangleAlert },
+  clear: { box: "bg-clear-pale", Icon: CircleCheck },
+  info: { box: "bg-rail-pale", Icon: Info },
 };
 
 export function Notice({ tone, title, children }: { tone: keyof typeof TONES; title: string; children?: ReactNode }) {
   const { box, Icon } = TONES[tone];
   return (
-    <div role={tone === "signal" ? "alert" : "status"} className={`flex gap-3 border-l-4 px-4 py-3 ${box}`}>
+    <div role={tone === "signal" ? "alert" : "status"} className={`flex gap-3 rounded-xl px-4 py-3 ${box}`}>
       <Icon aria-hidden className="mt-0.5 size-5 shrink-0" />
       <div className="min-w-0 flex-1">
-        <p className="font-bold">{title}</p>
+        <p className="font-semibold">{title}</p>
         {children && <div className="mt-0.5 break-words">{children}</div>}
       </div>
     </div>
@@ -66,7 +66,7 @@ export function Loading({ label }: { label: string }) {
 /** An empty view that says what to do next. */
 export function Empty({ title, children }: { title: string; children?: ReactNode }) {
   return (
-    <div className="border-2 border-dashed border-line px-6 py-10">
+    <div className="border-y border-line py-8">
       <h2 className="text-xl">{title}</h2>
       {children && <div className="mt-2 max-w-prose">{children}</div>}
     </div>
@@ -84,14 +84,14 @@ export function Dialog({
     if (dialog && !dialog.open) dialog.showModal();
   }, []);
   const shape = side
-    ? "ml-auto mr-0 my-0 h-dvh max-h-dvh w-[min(30rem,100vw)]"
-    : "m-auto max-h-[90dvh] w-[min(64rem,calc(100vw-2rem))]";
+    ? "ml-auto mr-0 my-0 border-l border-line h-dvh max-h-dvh w-[min(30rem,100vw)]"
+    : "m-auto max-h-[90dvh] rounded-2xl border border-line w-[min(64rem,calc(100vw-2rem))]";
   return (
     <dialog ref={ref} aria-labelledby={titleId} onClose={onClose} className={`max-w-none bg-sheet text-ink ${shape}`}>
       <div className={`flex flex-col ${side ? "h-full" : "max-h-[90dvh]"}`}>
-        <header className="flex items-center justify-between gap-4 bg-ink px-5 py-3 text-white">
+        <header className="flex items-center justify-between gap-4 border-b border-line px-5 py-3">
           <h2 id={titleId} className="text-xl">{title}</h2>
-          <button type="button" aria-label="Close" onClick={() => ref.current?.close()} className="grid size-10 place-items-center rounded-[3px] hover:bg-rail focus-visible:outline-white">
+          <button type="button" aria-label="Close" onClick={() => ref.current?.close()} className="grid size-10 place-items-center rounded-lg hover:bg-hover">
             <X aria-hidden className="size-5" />
           </button>
         </header>
@@ -104,17 +104,26 @@ export function Dialog({
 
 /** Yellow plate, reserved for paid milestones. */
 export function PaidPlate({ children }: { children: ReactNode }) {
-  return <span className="inline-flex items-center rounded-[3px] bg-plate px-1.5 py-px text-sm font-extrabold text-ink">{children}</span>;
+  return <span className="inline-flex items-center rounded-md bg-plate px-1.5 text-[13px] font-medium text-plate-ink">{children}</span>;
 }
 
 export function PageHeader({ title, intro, actions }: { title: string; intro?: string; actions?: ReactNode }) {
   return (
-    <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
+    <header className="mb-8 flex flex-wrap items-end justify-between gap-4">
       <div>
-        <h1 className="text-3xl">{title}</h1>
+        <h1 className="text-[26px]">{title}</h1>
         {intro && <p className="mt-1.5 max-w-[70ch] text-ink-soft">{intro}</p>}
       </div>
       {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
     </header>
   );
+}
+
+/** Reading width for most pages, and a wider one for boards, timelines and tables. */
+export function Canvas({ wide = false, children }: { wide?: boolean; children: ReactNode }) {
+  return <main className={`mx-auto w-full ${wide ? "max-w-[1120px] px-4 py-8 sm:px-8" : "max-w-[760px] px-6 py-12 md:py-16"}`}>{children}</main>;
+}
+
+export function SectionTitle({ children }: { children: ReactNode }) {
+  return <h2 className="mb-1 text-[13.5px] font-medium text-ink-soft">{children}</h2>;
 }

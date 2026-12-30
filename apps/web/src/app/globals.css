@@ -2,64 +2,99 @@
 @import "@fontsource-variable/overpass/wght.css";
 
 /*
- * Railway signage: one signage typeface, ink on cool grey. Two colours are reserved.
+ * Quiet surfaces, hairlines and one typeface. Two colours are reserved.
  * Signal red means the critical path or an overrun. The yellow plate means a paid milestone.
  */
 @theme {
   --font-sans: "Overpass Variable", "Segoe UI", sans-serif;
-  --color-ink: #14284b;
-  --color-ink-soft: #4a5b75;
-  --color-paper: #e9eef2;
-  --color-siding: #dbe3ea;
-  --color-sheet: #ffffff;
-  --color-line: #c3ced9;
+  /* Surfaces: sheet is the canvas, paper is the sidebar and insets. */
+  --color-sheet: #faf9f5;
+  --color-paper: #f4f3ee;
+  --color-hover: #eceae2;
+  --color-line: #e5e3dc;
+  --color-ink: #1f1e1d;
+  --color-ink-soft: #6b6963;
+  /* Text on any solid fill: ink, rail, signal or clear. */
+  --color-on-ink: #faf9f5;
   --color-rail: #2f6fae;
-  --color-rail-pale: #d5e4f2;
-  --color-signal: #c4122f;
-  --color-signal-pale: #fbe6e9;
-  --color-plate: #f7c600;
+  --color-rail-pale: #e2eaf1;
+  --color-signal: #b8202f;
+  --color-signal-pale: #f8e6e3;
+  --color-plate: #f0cb4e;
+  --color-plate-ink: #1f1e1d;
   --color-clear: #17704d;
-  --color-clear-pale: #dcf1e7;
+  --color-clear-pale: #e1ede2;
   --color-amber: #8a5200;
-  --color-amber-pale: #fdf0d8;
+  --color-amber-pale: #f7ecd5;
+}
+
+:root {
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --color-sheet: #1a1917;
+  --color-paper: #141413;
+  --color-hover: #252421;
+  --color-line: #2e2d29;
+  --color-ink: #ecebe6;
+  --color-ink-soft: #9a9890;
+  --color-on-ink: #141413;
+  --color-rail: #5b9bd8;
+  --color-rail-pale: #22303c;
+  --color-signal: #f0838c;
+  --color-signal-pale: #3a2022;
+  --color-plate: #dcb63f;
+  --color-clear: #6cc59c;
+  --color-clear-pale: #1d3328;
+  --color-amber: #e3ab5c;
+  --color-amber-pale: #36291a;
 }
 
 @layer base {
   body {
-    background: var(--color-paper);
+    background: var(--color-sheet);
     color: var(--color-ink);
+    font-size: 15px;
     font-variant-numeric: tabular-nums;
-    line-height: 1.45;
+    line-height: 1.5;
   }
   /* Keeps the end of the page clear of the guide's floating bar. */
   body:has([data-tour-bar]) {
     --tour: 6rem;
     padding-bottom: var(--tour);
   }
-  h1, h2, h3 {
-    line-height: 1.15;
-    font-weight: 800;
+  h1, h2, h3, h4 {
+    line-height: 1.25;
+    font-weight: 600;
     text-wrap: balance;
+  }
+  b, strong {
+    font-weight: 600;
   }
   button:not(:disabled), summary, select, label:has(input[type="checkbox"], input[type="radio"]) {
     cursor: pointer;
   }
+  option, optgroup {
+    background: var(--color-sheet);
+    color: var(--color-ink);
+  }
   :focus-visible {
-    outline: 3px solid var(--color-rail);
+    outline: 2px solid var(--color-rail);
     outline-offset: 2px;
   }
   dialog::backdrop {
-    background: rgb(20 40 75 / 0.45);
+    background: rgb(20 20 19 / 0.45);
   }
 }
 
 @layer components {
   .control {
     width: 100%;
-    min-height: 2.5rem;
+    min-height: 2.375rem;
     padding: 0.4rem 0.65rem;
-    border: 1px solid var(--color-ink-soft);
-    border-radius: 3px;
+    border: 1px solid color-mix(in srgb, var(--color-ink-soft) 60%, transparent);
+    border-radius: 8px;
     background: var(--color-sheet);
   }
   .control:disabled {
@@ -72,14 +107,15 @@
     font-size: 0.9rem;
   }
   .table-plain th {
-    padding: 0.45rem 0.75rem 0.45rem 0;
-    border-bottom: 2px solid var(--color-ink);
+    padding: 0.5rem 1rem 0.5rem 0;
+    border-bottom: 1px solid var(--color-line);
+    color: var(--color-ink-soft);
     text-align: left;
-    font-weight: 700;
+    font-weight: 500;
     white-space: nowrap;
   }
   .table-plain td {
-    padding: 0.5rem 0.75rem 0.5rem 0;
+    padding: 0.65rem 1rem 0.65rem 0;
     border-bottom: 1px solid var(--color-line);
     vertical-align: top;
   }

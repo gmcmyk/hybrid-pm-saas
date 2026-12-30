@@ -14,7 +14,7 @@ export function ImportSummary({ result }: { result: ImportSuccess }) {
     <div className="space-y-3">
       <Notice tone="clear" title="The plan is in the project">
         Added {c.milestones} milestones, {c.waterfallTasks} tasks, {c.releaseTrains} release trains, {c.sprints} sprints, {c.workItems} work items and {c.dependencies} dependencies.{" "}
-        <Link href={`/projects/${workspace.project.id}/gantt`} className="font-bold underline">Open the timeline</Link>
+        <Link href={`/projects/${workspace.project.id}/gantt`} className="font-semibold underline">Open the timeline</Link>
       </Notice>
       {notes.length > 0 && (
         <Notice tone="amber" title="Worth checking">

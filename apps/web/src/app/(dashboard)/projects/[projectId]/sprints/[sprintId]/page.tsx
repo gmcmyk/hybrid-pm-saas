@@ -6,28 +6,22 @@ import type { ReactNode } from "react";
 import { Empty, Notice, PageHeader, PaidPlate } from "@/components/ui";
 import { EntityLink } from "@/components/ui/EntityLink";
 import { Board } from "@/components/views/Board";
+import { Burndown } from "@/components/views/Burndown";
 import { SprintLoad } from "@/components/views/SprintLoad";
 import { sprintLoad } from "@/lib/assistant";
-import { amount, days, longDate, shortDate } from "@/lib/format";
+import { amount, days, ITEM_TYPES, longDate, points, shortDate } from "@/lib/format";
+import { decodeSegment } from "@/lib/paths";
 import { useWorkspace } from "@/lib/workspace";
 
-const decode = (segment: string) => {
-  try {
-    return decodeURIComponent(segment);
-  } catch {
-    return segment;
-  }
-};
-
 export default function SprintPage() {
-  const code = decode(useParams<{ sprintCode: string }>().sprintCode);
+  const code = decodeSegment(useParams<{ sprintId: string }>().sprintId);
   const { workspace } = useWorkspace();
   const { project, sprints, tasks, milestones, releaseTrains, scheduleWarnings } = workspace;
   const sprint = sprints.find((s) => s.code === code);
   if (!sprint) {
     return (
       <Empty title={`There is no sprint ${code} in this project`}>
-        <Link href={`/projects/${project.id}/sprints`} className="font-bold underline">See all sprints</Link>
+        <Link href={`/projects/${project.id}/sprints`} className="font-semibold underline">See all sprints</Link>
       </Empty>
     );
   }
@@ -51,25 +45,25 @@ export default function SprintPage() {
           <ul className="max-h-40 space-y-1 overflow-y-auto">
             {warnings.map((w) => (
               <li key={`${w.entityCode}-${w.limitCode}`}>
-                <EntityLink code={w.entityCode} /> ends {shortDate(w.entityDate)}, {days(w.overrunDays)} after <EntityLink code={w.limitCode} /> ({shortDate(w.limitDate)}).
+                <EntityLink id={w.entityCode} /> ends {shortDate(w.entityDate)}, {days(w.overrunDays)} after <EntityLink id={w.limitCode} /> ({shortDate(w.limitDate)}).
               </li>
             ))}
           </ul>
         </Notice>
       )}
-      <dl className="mt-4 mb-10 grid gap-x-8 gap-y-5 bg-sheet p-5 sm:grid-cols-2 xl:grid-cols-4">
+      <dl className="mt-4 mb-8 grid gap-x-8 gap-y-5 border-t border-line pt-5 sm:grid-cols-2 xl:grid-cols-4">
         <Fact label="Dates">
           <b>{longDate(sprint.startDate)}</b> to <b>{longDate(sprint.endDate)}</b>
           <span className="block text-sm text-ink-soft">{days(inclusiveDurationDays(sprint.startDate, sprint.endDate))}. {phase}.</span>
         </Fact>
         <Fact label="Supports waterfall task">
-          {task ? <><EntityLink code={task.code} /> {task.name}<span className="block text-sm text-ink-soft">Ends {shortDate(task.plannedEnd)}{task.isCriticalPath && ", on the critical path"}</span></> : "None linked"}
-          {train && <span className="mt-1 block text-sm">On <EntityLink code={train.code} /> {train.name}</span>}
+          {task ? <><EntityLink id={task.code} /> {task.name}<span className="block text-sm text-ink-soft">Ends {shortDate(task.plannedEnd)}{task.isCriticalPath && ", on the critical path"}</span></> : "None linked"}
+          {train && <span className="mt-1 block text-sm">On <EntityLink id={train.code} /> {train.name}</span>}
         </Fact>
         <Fact label="Target milestone">
           {milestone ? (
             <>
-              <EntityLink code={milestone.code} /> {milestone.name}
+              <EntityLink id={milestone.code} /> {milestone.name}
               <span className="mt-0.5 block text-sm text-ink-soft">
                 {milestone.isPaidDeliverable && <PaidPlate>{milestone.paymentAmount === null ? "$ Paid" : `$ ${amount(milestone.paymentAmount)}`}</PaidPlate>} Planned {shortDate(milestone.plannedDate)}
               </span>
@@ -81,7 +75,27 @@ export default function SprintPage() {
           {unestimated > 0 && <p className="text-sm text-ink-soft">{unestimated} without an estimate, not counted</p>}
         </Fact>
       </dl>
+      <section className="mb-10 border-t border-line pt-5">
+        <h2 className="mb-1 text-lg">Burndown</h2>
+        <Burndown sprint={sprint} committed={committed} finished={finished} />
+      </section>
       <Board key={code} title="Sprint board" sprintCode={code} />
+      <section className="mt-10 border-t border-line pt-5">
+        <h2 className="mb-1 text-lg">Sprint backlog</h2>
+        {items.length === 0 ? <p>No work is planned into this sprint yet.</p> : (
+          <ul>
+            {items.map((w) => (
+              <li key={w.id} className="flex flex-wrap items-baseline gap-x-4 gap-y-0.5 border-b border-line py-2.5 text-[13.5px] text-ink-soft">
+                <EntityLink type="issue" id={w.code} className="w-16 shrink-0" />
+                <EntityLink type="issue" id={w.code} className="min-w-0 flex-1 basis-52 truncate text-[15px] text-ink">{w.title}</EntityLink>
+                <span className="w-24">{ITEM_TYPES[w.type]}</span>
+                <span className="w-24">{project.workflow.columns.find((c) => c.key === w.status)?.name ?? w.status}</span>
+                <span className="w-20 text-right">{w.storyPoints === null ? "No estimate" : points(w.storyPoints)}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
     </>
   );
 }

@@ -34,7 +34,7 @@ export default function SettingsPage() {
       <PageHeader title="Settings" intro="These belong to this project only. Changing them never affects another project." />
       <div role="group" aria-label="Settings section" className="mb-6 flex flex-wrap gap-1">
         {TABS.map(([key, label]) => (
-          <button key={key} type="button" aria-pressed={tab === key} onClick={() => { setTab(key); setSaved(null); }} className="min-h-10 rounded-[3px] border border-ink bg-sheet px-4 font-bold aria-pressed:bg-ink aria-pressed:text-white">
+          <button key={key} type="button" aria-pressed={tab === key} onClick={() => { setTab(key); setSaved(null); }} className="h-[34px] rounded-lg px-3 text-[13.5px] text-ink-soft hover:bg-hover aria-pressed:bg-hover aria-pressed:font-medium aria-pressed:text-ink">
             {label}
           </button>
         ))}
@@ -78,8 +78,8 @@ function Team({ settings, onSaved }: TabProps) {
       {error && <Notice tone="signal" title="The change was not saved">{error}</Notice>}
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <section>
-          <h2 className="mb-3 text-2xl">Members</h2>
-          <div className="overflow-x-auto bg-sheet px-4">
+          <h2 className="mb-3 text-lg">Members</h2>
+          <div className="overflow-x-auto">
             <table className="table-plain">
               <thead><tr><th>Name</th><th>Role</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
               <tbody>
@@ -94,7 +94,7 @@ function Team({ settings, onSaved }: TabProps) {
                         {settings.roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
                       </select>
                     </td>
-                    <td className={m.status === "blocked" ? "font-bold text-signal" : ""}>{statusText[m.status]}</td>
+                    <td className={m.status === "blocked" ? "font-semibold text-signal" : ""}>{statusText[m.status]}</td>
                     <td className="text-right whitespace-nowrap">
                       {m.status !== "active" && (
                         <Button variant="quiet" disabled={busy} onClick={() => change(`${m.name} is now active`, () => api.saveMember(project.id, { email: m.email, projectRoleId: m.roleId, status: "active" }))}>Activate</Button>
@@ -109,7 +109,7 @@ function Team({ settings, onSaved }: TabProps) {
             </table>
           </div>
         </section>
-        <form onSubmit={invite} className="space-y-4 self-start bg-sheet p-5">
+        <form onSubmit={invite} className="space-y-4 self-start border-t border-line pt-5">
           <h2 className="text-xl">Invite someone</h2>
           <Field label="Email"><input name="email" type="email" required className="control" /></Field>
           <Field label="Name (optional)"><input name="name" maxLength={200} className="control" /></Field>
@@ -121,7 +121,7 @@ function Team({ settings, onSaved }: TabProps) {
         </form>
       </div>
       <section>
-        <h2 className="text-2xl">What each role can do</h2>
+        <h2 className="text-lg">What each role can do</h2>
         <p className="mt-1 mb-3 text-ink-soft">Project Admins can always do everything.</p>
         <Permissions key={JSON.stringify(settings.roles)} roles={settings.roles} busy={busy} onSave={change} />
       </section>
@@ -146,7 +146,7 @@ function Permissions({ roles, busy, onSave }: {
   });
   return (
     <>
-      <div className="overflow-x-auto bg-sheet px-4">
+      <div className="overflow-x-auto">
         <table className="table-plain">
           <thead><tr><th>Permission</th>{roles.map((r) => <th key={r.id} scope="col">{r.name}</th>)}</tr></thead>
           <tbody>
@@ -206,13 +206,13 @@ function Columns({ settings, onSaved }: TabProps) {
   };
   return (
     <section>
-      <h2 className="text-2xl">Board columns</h2>
+      <h2 className="text-lg">Board columns</h2>
       <p className="mt-1 mb-4 max-w-[65ch] text-ink-soft">Work moves from top to bottom. The last column means done, so work in it no longer counts as blocking or at risk.</p>
       <ol className="space-y-2">
         {columns.map((column, i) => {
           const count = workItems.filter((w) => w.status === column.key).length;
           return (
-            <li key={column.key} className="flex flex-wrap items-center gap-2 bg-sheet p-2">
+            <li key={column.key} className="flex flex-wrap items-center gap-2">
               <input
                 aria-label={`Name of column ${i + 1}`} value={column.name} className="control min-w-40 flex-1"
                 onChange={(e) => setColumns(columns.map((c) => (c.key === column.key ? { ...c, name: e.target.value } : c)))}
@@ -251,7 +251,7 @@ function Cadence({ settings, onSaved }: TabProps) {
   const [length, setLength] = useState(settings.sprintCadenceDays);
   return (
     <form
-      className="space-y-4 self-start bg-sheet p-5"
+      className="space-y-4 self-start border-t border-line pt-5"
       onSubmit={(e) => {
         e.preventDefault();
         void run(async () => {
@@ -293,10 +293,10 @@ function AiModels({ settings, onSaved }: TabProps) {
   return (
     <div className="max-w-5xl space-y-10">
       <fieldset>
-        <legend className="mb-3 text-2xl font-extrabold">Preset</legend>
+        <legend className="mb-3 text-lg font-semibold">Preset</legend>
         <div className="grid gap-3 md:grid-cols-3">
           {[...settings.aiPresets].sort((a, b) => a.name.localeCompare(b.name)).map((p) => (
-            <label key={p.key} className="flex gap-3 border-2 border-line bg-sheet p-4 has-checked:border-ink">
+            <label key={p.key} className="flex gap-3 rounded-xl border border-line p-4 has-checked:border-ink">
               <input
                 type="radio" name="preset" className="mt-1 size-5 accent-ink" checked={config.preset === p.config.preset}
                 onChange={() => setConfig({ ...config, preset: p.config.preset, routing: p.config.routing })}
@@ -308,9 +308,9 @@ function AiModels({ settings, onSaved }: TabProps) {
         {config.preset === "custom" && <p className="mt-3">This project uses its own mix. Pick a preset to replace it.</p>}
       </fieldset>
       <section>
-        <h2 className="text-2xl">Tier for each kind of AI work</h2>
+        <h2 className="text-lg">Tier for each kind of AI work</h2>
         <p className="mt-1 mb-3 text-ink-soft">A System Admin decides which model each tier uses.</p>
-        <div className="overflow-x-auto bg-sheet px-4">
+        <div className="overflow-x-auto">
           <table className="table-plain">
             <thead><tr><th>AI work</th>{Object.values(TIERS).map((t) => <th key={t}>{t}</th>)}</tr></thead>
             <tbody>

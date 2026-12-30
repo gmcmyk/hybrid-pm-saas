@@ -1,8 +1,9 @@
 "use client";
 import type { ModelRegistryEntry, SysadminOverview } from "@hybrid-pm/shared";
 import Link from "next/link";
-import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
-import { Button, Field, Loading, Notice, PageHeader } from "@/components/ui";
+import { useCallback, useState } from "react";
+import { Button, Canvas, Field, Loading, Notice, PageHeader } from "@/components/ui";
+import { textOf, useForm } from "@/components/views/NewProject";
 import { TIERS } from "@/lib/format";
 import { useAction, useResource } from "@/lib/hooks";
 import { useSession } from "@/lib/session";
@@ -23,28 +24,32 @@ export default function SysadminPage() {
   }, [reload, refreshUsers]);
 
   if (!user.isSystemAdmin) {
-    return <main className="mx-auto max-w-3xl p-6"><Notice tone="signal" title="Only a System Admin can open this page" /></main>;
+    return <Canvas><Notice tone="signal" title="Only a System Admin can open this page" /></Canvas>;
   }
-  if (error && !data) return <main className="mx-auto max-w-3xl p-6"><Notice tone="signal" title="The overview did not load">{error}</Notice></main>;
+  if (error && !data) return <Canvas><Notice tone="signal" title="The overview did not load">{error}</Notice></Canvas>;
   if (!data) return <Loading label="Loading the overview" />;
 
   return (
-    <main className="mx-auto max-w-[90rem] px-4 py-6 sm:px-6">
-      <PageHeader title="System administration" intro="Set up organizations and projects, and choose the AI model behind each tier." />
+    <Canvas wide>
+      <PageHeader title="System settings" intro="Set up organizations and projects, and choose the AI model behind each tier." />
       {saved && <div className="mb-6"><Notice tone="clear" title={saved} /></div>}
-      <div className="grid gap-x-10 gap-y-12 lg:grid-cols-[minmax(0,1fr)_24rem]">
+      <div className="grid gap-x-10 gap-y-12 lg:grid-cols-[minmax(0,1fr)_18rem]">
         <div className="space-y-12">
           <Organizations overview={data} />
           <Models overview={data} onSaved={finish} />
           <Templates templates={data.templates} />
         </div>
         <div className="space-y-8">
-          <NewProject overview={data} onSaved={finish} />
+          <section className="space-y-2">
+            <h2 className="text-lg">Create a project</h2>
+            <p className="text-ink-soft">It gets its own copy of the default roles, board and AI preset.</p>
+            <Link href="/projects/new" className="underline underline-offset-4">Open New Project</Link>
+          </section>
           <NewOrganization onSaved={finish} />
           <NewPerson onSaved={finish} />
         </div>
       </div>
-    </main>
+    </Canvas>
   );
 }
 
@@ -52,7 +57,7 @@ function Organizations({ overview }: { overview: SysadminOverview }) {
   const { user } = useSession();
   return (
     <section>
-      <h2 className="mb-4 text-2xl">Organizations and projects</h2>
+      <h2 className="mb-4 text-lg">Organizations and projects</h2>
       {overview.organizations.length === 0 && <p>No organizations yet. Create the first one here.</p>}
       <div className="space-y-8">
         {overview.organizations.map((org) => (
@@ -68,7 +73,7 @@ function Organizations({ overview }: { overview: SysadminOverview }) {
                   <thead><tr><th>Code</th><th>Project</th><th>Project Admin</th><th>Members</th></tr></thead>
                   <tbody>
                     {org.projects.map((p) => (
-                      <tr key={p.id}><td className="font-bold">{user.memberships.some((m) => m.projectId === p.id) ? <Link href={`/projects/${p.id}`} className="hover:underline">{p.code}</Link> : p.code}</td><td>{p.name}</td><td>{p.admins.join(", ")}</td><td>{p.memberCount}</td></tr>
+                      <tr key={p.id}><td className="font-semibold">{user.memberships.some((m) => m.projectId === p.id) ? <Link href={`/projects/${p.id}`} className="hover:underline">{p.code}</Link> : p.code}</td><td>{p.name}</td><td>{p.admins.join(", ")}</td><td>{p.memberCount}</td></tr>
                     ))}
                   </tbody>
                 </table>
@@ -83,68 +88,6 @@ function Organizations({ overview }: { overview: SysadminOverview }) {
 
 type OnSaved = (message: string) => Promise<void>;
 
-/** Runs a form's action, then clears it. */
-function useForm(action: (data: FormData) => Promise<void>) {
-  const { busy, error, run } = useAction();
-  const onSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const form = event.currentTarget;
-    void run(async () => {
-      await action(new FormData(form));
-      form.reset();
-    });
-  };
-  return { busy, error, onSubmit };
-}
-const textOf = (data: FormData, name: string) => String(data.get(name) ?? "").trim();
-
-function NewProject({ overview, onSaved }: { overview: SysadminOverview; onSaved: OnSaved }) {
-  const { api } = useSession();
-  const { busy, error, onSubmit } = useForm(async (data) => {
-    const name = textOf(data, "name");
-    const description = textOf(data, "description");
-    await api.provisionProject({
-      organizationId: textOf(data, "organizationId"), name, code: textOf(data, "code"),
-      initialProjectAdminUserId: textOf(data, "adminId"), sprintCadenceDays: Number(textOf(data, "cadence")),
-      ...(description && { description }),
-    });
-    await onSaved(`Created project ${name}`);
-  });
-  // The form loads after the page does, so the browser cannot scroll to it by itself.
-  const form = useRef<HTMLFormElement>(null);
-  useEffect(() => {
-    if (window.location.hash !== "#new-project") return;
-    form.current?.scrollIntoView({ block: "center" });
-    form.current?.querySelector<HTMLElement>("select, input")?.focus({ preventScroll: true });
-  }, []);
-  const organizations = overview.organizations.filter((o) => o.status === "active");
-  return (
-    <form ref={form} id="new-project" onSubmit={onSubmit} className="scroll-mt-20 space-y-4 bg-sheet p-5">
-      <h2 className="text-xl">Create a project</h2>
-      <p className="text-ink-soft">The project gets its own copy of the default roles, board and AI preset.</p>
-      <Field label="Organization">
-        <select name="organizationId" required className="control">
-          {organizations.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
-        </select>
-      </Field>
-      <Field label="Project name"><input name="name" required maxLength={200} className="control" /></Field>
-      <div className="grid grid-cols-2 gap-4">
-        <Field label="Code" hint="Such as PORTAL"><input name="code" required maxLength={50} className="control" /></Field>
-        <Field label="Sprint length" hint="In days"><input name="cadence" type="number" min={1} max={365} defaultValue={14} required className="control" /></Field>
-      </div>
-      <Field label="Project Admin">
-        <select name="adminId" required defaultValue="" className="control">
-          <option value="" disabled>Choose a person</option>
-          {overview.users.map((u) => <option key={u.id} value={u.id}>{u.name} ({u.email})</option>)}
-        </select>
-      </Field>
-      <Field label="Description (optional)"><textarea name="description" rows={2} className="control" /></Field>
-      {error && <Notice tone="signal" title="The project was not created">{error}</Notice>}
-      <Button type="submit" variant="primary" busy={busy} disabled={organizations.length === 0}>Create project</Button>
-    </form>
-  );
-}
-
 function NewOrganization({ onSaved }: { onSaved: OnSaved }) {
   const { api } = useSession();
   const { busy, error, onSubmit } = useForm(async (data) => {
@@ -154,7 +97,7 @@ function NewOrganization({ onSaved }: { onSaved: OnSaved }) {
   });
   return (
     <form onSubmit={onSubmit} className="space-y-4">
-      <h2 className="text-xl">Create an organization</h2>
+      <h2 className="border-t border-line pt-5 text-lg">Create an organization</h2>
       <Field label="Organization name"><input name="name" required maxLength={200} className="control" /></Field>
       <Field label="Short name (optional)" hint="Lower-case letters, digits and hyphens. Made from the name if left blank.">
         <input name="slug" pattern="[a-z0-9]+(-[a-z0-9]+)*" className="control" />
@@ -174,7 +117,7 @@ function NewPerson({ onSaved }: { onSaved: OnSaved }) {
   });
   return (
     <form onSubmit={onSubmit} className="space-y-4">
-      <h2 className="text-xl">Add a person</h2>
+      <h2 className="border-t border-line pt-5 text-lg">Add a person</h2>
       <p className="text-ink-soft">Add someone here first if they will be a Project Admin.</p>
       <Field label="Name"><input name="name" required maxLength={200} className="control" /></Field>
       <Field label="Email"><input name="email" type="email" required className="control" /></Field>
@@ -187,7 +130,7 @@ function NewPerson({ onSaved }: { onSaved: OnSaved }) {
 function Models({ overview, onSaved }: { overview: SysadminOverview; onSaved: OnSaved }) {
   return (
     <section>
-      <h2 className="text-2xl">AI models</h2>
+      <h2 className="text-lg">AI models</h2>
       <p className="mt-1 mb-4 max-w-[70ch] text-ink-soft">Projects choose a tier, never a model. A change here applies to every project straight away.</p>
       <div className="grid gap-4 md:grid-cols-3">
         {(Object.keys(TIERS) as ModelRegistryEntry["tierKey"][]).map((tierKey) => {
@@ -208,7 +151,7 @@ function TierForm({ tierKey, model, providers, onSaved }: {
   const changed = JSON.stringify(draft) !== JSON.stringify(model);
   return (
     <form
-      className="space-y-3 border-t-4 border-rail bg-sheet p-5"
+      className="space-y-3 border-t border-line pt-5"
       onSubmit={(event) => {
         event.preventDefault();
         void run(async () => {
@@ -237,16 +180,16 @@ function TierForm({ tierKey, model, providers, onSaved }: {
 function Templates({ templates }: { templates: SysadminOverview["templates"] }) {
   return (
     <section>
-      <h2 className="text-2xl">Global templates</h2>
+      <h2 className="text-lg">Global templates</h2>
       <p className="mt-1 mb-4 max-w-[70ch] text-ink-soft">New projects copy the default of each type. Existing projects keep their own copy.</p>
       <div className="grid gap-x-8 gap-y-6 md:grid-cols-2">
         {Object.entries(TEMPLATE_TYPES).map(([type, label]) => (
           <div key={type}>
-            <h3 className="mb-2 border-b-2 border-ink pb-1.5">{label}</h3>
+            <h3 className="mb-2 border-b border-line pb-1.5">{label}</h3>
             {templates.filter((t) => t.type === type).map((t) => (
               <details key={t.id} className="border-b border-line py-2">
                 <summary>{t.name}{t.isDefault && <span className="text-ink-soft"> (default)</span>}</summary>
-                <pre className="mt-2 max-h-72 overflow-auto bg-sheet p-3 text-xs">{JSON.stringify(t.config, null, 2)}</pre>
+                <pre className="mt-2 max-h-72 overflow-auto rounded-lg bg-paper p-3 text-xs">{JSON.stringify(t.config, null, 2)}</pre>
               </details>
             ))}
           </div>

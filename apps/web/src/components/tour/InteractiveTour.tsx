@@ -3,6 +3,7 @@ import type { CurrentUser } from "@hybrid-pm/shared";
 import { ArrowLeft, ArrowRight, Lightbulb, Maximize2, X } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
+import { projectIdIn } from "@/lib/paths";
 import { useSession } from "@/lib/session";
 import { Button, Dialog } from "../ui";
 import { getTourSteps } from "./tourSteps";
@@ -20,7 +21,7 @@ export function InteractiveTour({ requests }: { requests: number }) {
   const [index, setIndex] = useState(0);
 
   const projectId =
-    /^\/projects\/([^/]+)/.exec(pathname)?.[1] ??
+    projectIdIn(pathname) ??
     user.memberships[0]?.projectId ??
     users.find((u) => u.memberships[0])?.memberships[0]?.projectId ??
     null;
@@ -101,7 +102,7 @@ export function InteractiveTour({ requests }: { requests: number }) {
                   <button
                     type="button" onClick={() => setIndex(i)} title={s.title}
                     aria-label={`Step ${s.stepNumber}: ${s.title}`} aria-current={i === index ? "step" : undefined}
-                    className={`grid h-9 min-w-11 place-items-center rounded-full border-2 border-ink px-3 font-bold aria-[current=step]:bg-ink aria-[current=step]:text-white ${i < index ? "bg-rail-pale" : "bg-sheet"}`}
+                    className={`grid h-9 min-w-11 place-items-center rounded-full border border-line px-3 font-semibold aria-[current=step]:bg-ink aria-[current=step]:text-on-ink ${i < index ? "bg-rail-pale" : "bg-sheet"}`}
                   >
                     {s.stepNumber}
                   </button>
@@ -113,7 +114,7 @@ export function InteractiveTour({ requests }: { requests: number }) {
           <div aria-live="polite">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
               <h3 className="text-2xl">{step.title}</h3>
-              <span className="rounded-[3px] bg-rail-pale px-2 py-0.5 text-sm font-bold">{step.roleBadge}</span>
+              <span className="rounded-lg bg-rail-pale px-2 py-0.5 text-sm font-semibold">{step.roleBadge}</span>
             </div>
             <p className="mt-2 max-w-[75ch]">{step.plainEnglishSummary}</p>
           </div>
@@ -121,16 +122,16 @@ export function InteractiveTour({ requests }: { requests: number }) {
           <div className="mt-5 grid items-start gap-6 md:min-h-[26rem] md:grid-cols-2">
             {step.illustration}
             <div>
-              <h4 className="mb-3 text-lg font-extrabold">What You Do</h4>
+              <h4 className="mb-3 text-lg font-semibold">What You Do</h4>
               <ol className="space-y-3">
                 {step.bullets.map((bullet, i) => (
                   <li key={bullet} className="grid grid-cols-[2rem_minmax(0,1fr)]">
-                    <span aria-hidden className="grid size-6 place-items-center rounded-full bg-ink text-sm font-bold text-white">{i + 1}</span>
+                    <span aria-hidden className="grid size-6 place-items-center rounded-full bg-ink text-sm font-semibold text-on-ink">{i + 1}</span>
                     {bullet}
                   </li>
                 ))}
               </ol>
-              <div className="mt-5 flex gap-3 border-l-4 border-clear bg-clear-pale px-4 py-3">
+              <div className="mt-5 flex gap-3 rounded-xl bg-clear-pale px-4 py-3">
                 <Lightbulb aria-hidden className="mt-0.5 size-5 shrink-0 text-clear" />
                 <p><b>Pro Tip:</b> {step.proTip}</p>
               </div>
@@ -149,7 +150,7 @@ export function InteractiveTour({ requests }: { requests: number }) {
             if (event.key === "ArrowLeft") move(-1);
             if (event.key === "Escape") close();
           }}
-          className="fixed right-3 bottom-3 left-[calc(var(--sidebar)+0.75rem)] z-40 mx-auto max-w-4xl border-2 border-ink bg-sheet px-3 py-2 text-ink sm:px-4"
+          className="fixed right-3 bottom-3 left-[calc(var(--sidebar)+0.75rem)] z-40 mx-auto max-w-4xl rounded-xl border border-line bg-sheet px-3 py-2 text-ink sm:px-4"
         >
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <p aria-live="polite" className="min-w-0 flex-1 basis-52"><b>Step {step.stepNumber} of {steps.length}:</b> {step.title}</p>
@@ -171,7 +172,7 @@ export function InteractiveTour({ requests }: { requests: number }) {
 
 function BarButton({ label, children, ...rest }: { label: string; disabled?: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
-    <button type="button" aria-label={label} title={label} {...rest} className="grid size-10 place-items-center rounded-[3px] hover:bg-rail-pale disabled:opacity-40 disabled:hover:bg-transparent">
+    <button type="button" aria-label={label} title={label} {...rest} className="grid size-10 place-items-center rounded-lg hover:bg-hover disabled:opacity-40 disabled:hover:bg-transparent">
       {children}
     </button>
   );

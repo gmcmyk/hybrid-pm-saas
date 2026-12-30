@@ -1,14 +1,15 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { type KeyboardEvent, useId, useMemo, useState } from "react";
-import { entitiesOf, type EntityKind } from "@/lib/entities";
-import { projectViews } from "@/lib/quickAccess";
+import { entitiesOf, type EntityType } from "@/lib/entities";
+import { projectViews } from "@/lib/paths";
+import { canEditPlan, canStartProject } from "@/lib/priorities";
 import { useSession } from "@/lib/session";
 import { useWorkspaces } from "@/lib/workspace";
 import { Dialog } from "../ui";
 
-const KINDS: Record<EntityKind, string> = {
-  milestone: "Milestone", task: "Waterfall task", train: "Release train", sprint: "Sprint", work_item: "Work item",
+const KINDS: Record<EntityType, string> = {
+  project: "Project", epic: "Epic", milestone: "Milestone", task: "Waterfall task", train: "Release train", sprint: "Sprint", issue: "Issue",
 };
 const LIMIT = 40;
 
@@ -25,13 +26,15 @@ export function CommandMenu({ onClose }: { onClose: () => void }) {
     const workspace = currentProjectId ? entries[currentProjectId]?.data : null;
     return [
       { href: "/", name: "Home", note: "View" },
-      ...(user.isSystemAdmin ? [{ href: "/sysadmin", name: "System administration", note: "View" }] : []),
+      { href: "/tasks/today", name: "Today's Top Tasks", note: "View" },
+      ...(canStartProject(user) ? [{ href: "/projects/new", name: "New Project", note: "View" }] : []),
+      { href: "/developer", name: "Developer Access", note: "View" },
+      ...(user.isSystemAdmin ? [{ href: "/sysadmin", name: "System Settings", note: "View" }] : []),
       ...user.memberships.flatMap((m) => [
-        ...projectViews(m),
-        { label: "My Work", href: `/projects/${m.projectId}/my-work` },
-        ...(m.isProjectAdmin || m.permissions.includes("plan:edit") ? [{ label: "Import and plan", href: `/projects/${m.projectId}/onboarding` }] : []),
+        ...projectViews(m.projectId, m.isProjectAdmin),
+        ...(canEditPlan(m) ? [{ label: "Import from Excel", href: `/projects/${m.projectId}/onboarding` }] : []),
       ].map((v) => ({ href: v.href, name: v.label, note: m.projectName }))),
-      ...(workspace ? [...entitiesOf(workspace).values()].map((e) => ({ href: e.href, name: `${e.code} ${e.name}`, note: KINDS[e.kind] })) : []),
+      ...(workspace ? [...entitiesOf(workspace).values()].map((e) => ({ href: e.href, name: `${e.code} ${e.name}`, note: KINDS[e.type] })) : []),
     ];
   }, [currentProjectId, entries, user]);
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
@@ -69,7 +72,7 @@ export function CommandMenu({ onClose }: { onClose: () => void }) {
           <li
             key={e.href + e.name} id={`${listId}-${i}`} role="option" aria-selected={i === active}
             onClick={() => go(e.href)} onMouseMove={() => setActive(i)}
-            className="flex cursor-pointer items-baseline justify-between gap-4 rounded-md px-3 py-2 aria-selected:bg-rail-pale"
+            className="flex cursor-pointer items-baseline justify-between gap-4 rounded-md px-3 py-2 aria-selected:bg-hover"
           >
             <span className="min-w-0 truncate">{e.name}</span><span className="shrink-0 text-sm text-ink-soft">{e.note}</span>
           </li>

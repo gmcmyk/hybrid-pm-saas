@@ -1,6 +1,7 @@
 "use client";
 import type { ImportResult } from "@hybrid-pm/shared";
-import { Send } from "lucide-react";
+import { ArrowUp } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button, Notice } from "@/components/ui";
 import { LinkedText } from "@/components/ui/EntityLink";
@@ -39,37 +40,37 @@ export function CoachWizard() {
     });
   };
   return (
-    <section className="bg-sheet p-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <h2 className="text-2xl">Plan with the coach</h2>
-        {messages.length > 0 && <Button variant="quiet" disabled={ask.busy} onClick={reset}>Start over</Button>}
-      </div>
-      <p className="mt-1 max-w-[60ch]">Describe the project in your own words. The coach drafts the structure and the scheduling engine works out the dates.</p>
-
-      <div ref={log} role="log" aria-label="Conversation" tabIndex={0} className="mt-4 max-h-[26rem] min-h-40 space-y-4 overflow-y-auto bg-paper p-4">
+    <section aria-label="Planning coach">
+      <div ref={log} role="log" aria-label="Conversation" tabIndex={0} className="max-h-[55vh] space-y-5 overflow-y-auto">
         {messages.length === 0 && !ask.busy && (
-          <p className="text-ink-soft">Start with the goal, the date you begin, and any payments tied to a delivery. Write dates in full, such as 1 March 2027.</p>
+          <p>Start with the goal, the date you begin, and any payments tied to a delivery. Write dates in full, such as 1 March 2027.</p>
         )}
         {messages.map((m, i) => (
-          <div key={i} className={m.role === "user" ? "ml-10 bg-ink px-4 py-2.5 text-white" : "mr-10 bg-sheet px-4 py-2.5"}>
+          <div key={i} className={m.role === "user" ? "ml-auto w-fit max-w-[85%] rounded-2xl bg-hover px-4 py-2.5" : ""}>
             <span className="sr-only">{m.role === "user" ? "You: " : "Coach: "}</span>
             <p className="whitespace-pre-wrap">{m.role === "assistant" ? <LinkedText text={m.content} draftCodes={draftCodes} /> : m.content}</p>
           </div>
         ))}
-        {ask.busy && <p role="status" className="mr-10 bg-sheet px-4 py-2.5">The coach is updating the draft. This can take a minute.</p>}
+        {ask.busy && <p role="status" className="animate-pulse text-ink-soft">The coach is updating the draft. This can take a minute.</p>}
       </div>
       {ask.error && <div className="mt-3"><Notice tone="signal" title="The coach did not answer">{ask.error}</Notice></div>}
-      <form onSubmit={(e) => { e.preventDefault(); send(); }} className="mt-3 flex items-end gap-2">
+      <form onSubmit={(e) => { e.preventDefault(); send(); }} className="mt-5 flex items-end gap-2 rounded-2xl border border-line p-3 focus-within:border-ink-soft">
         <textarea
-          aria-label="Message to the coach" rows={2} maxLength={20000} value={text} disabled={ask.busy}
+          aria-label="Message to the coach" placeholder="Tell the coach about the project" rows={2} maxLength={20000} value={text} disabled={ask.busy}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }}
-          className="control"
+          className="field-sizing-content max-h-56 min-h-12 flex-1 resize-none bg-transparent px-1.5 text-base outline-none"
         />
-        <Button type="submit" variant="primary" busy={ask.busy} disabled={!text.trim()} icon={<Send aria-hidden className="size-4" />}>Send</Button>
+        <button type="submit" disabled={ask.busy || !text.trim()} aria-label="Send" title="Send" className="grid size-9 place-items-center rounded-full bg-ink text-on-ink hover:opacity-85 disabled:cursor-not-allowed disabled:bg-line disabled:text-ink-soft">
+          <ArrowUp aria-hidden className="size-[18px]" />
+        </button>
       </form>
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-3 text-[13.5px] text-ink-soft">
+        <Link href={`/projects/${project.id}/onboarding`} className="underline underline-offset-4 hover:text-ink">Import a finished plan from Excel instead</Link>
+        {messages.length > 0 && <Button variant="quiet" disabled={ask.busy} onClick={reset}>Start over</Button>}
+      </div>
 
-      <h3 className="mt-7 text-xl">Draft plan</h3>
+      <h2 className="mt-10 border-t border-line pt-5 text-base">Draft plan</h2>
       <DraftPlan state={state} busy={ask.busy} committed={committed} onCommitted={(result) => { setCommitted(result); if (result.ok) reset(); }} />
     </section>
   );

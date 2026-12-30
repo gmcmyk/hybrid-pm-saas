@@ -1,192 +1,163 @@
 "use client";
 import { type ProjectMembership, toIsoDate } from "@hybrid-pm/shared";
-import {
-  ChevronRight, FileSpreadsheet, HelpCircle, ListChecks, type LucideIcon, PinOff, Plus, Radar, Search, Settings,
-} from "lucide-react";
+import { Code, HelpCircle, ListChecks, type LucideIcon, PanelLeft, Pin, PinOff, Plus, Search, Settings } from "lucide-react";
 import Link from "next/link";
-import { usePathname, useSearchParams } from "next/navigation";
-import { type ReactNode, useEffect, useState } from "react";
-import { workItemHref } from "@/lib/entities";
-import { shortDate } from "@/lib/format";
+import { usePathname } from "next/navigation";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { projectIdIn } from "@/lib/paths";
 import { usePins } from "@/lib/pins";
-import { topPriorities } from "@/lib/priorities";
-import { projectViews, type QuickIcon, quickLinks } from "@/lib/quickAccess";
+import { canStartProject, myTasks } from "@/lib/priorities";
 import { useSession } from "@/lib/session";
-import { useWorkspaces } from "@/lib/workspace";
+import { type Theme, THEMES, useTheme } from "@/lib/theme";
+import { useMyWorkspaces, useWorkspaces } from "@/lib/workspace";
 import { DevRoleSwitcher } from "./DevRoleSwitcher";
 
-const ICONS: Record<QuickIcon, LucideIcon> = {
-  new: Plus, settings: Settings, search: Search, guide: HelpCircle, import: FileSpreadsheet, risk: Radar, triage: ListChecks,
-};
-const ROW = "flex min-h-9 w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left hover:bg-sheet/70 aria-[current=page]:bg-sheet aria-[current=page]:font-bold";
+const ROW = "flex h-[34px] w-full shrink-0 items-center gap-2.5 rounded-lg px-2.5 text-left text-[13.5px] hover:bg-hover aria-[current=page]:bg-hover aria-[current=page]:font-medium";
+const ICON_BUTTON = "grid size-[34px] shrink-0 place-items-center rounded-lg text-ink-soft hover:bg-hover hover:text-ink";
 
-export function Sidebar({ searchKeys, onSearch, onGuide }: { searchKeys: string; onSearch: () => void; onGuide: () => void }) {
+interface SidebarProps {
+  /** Only icons, 56px wide. */
+  collapsed: boolean;
+  onToggle: () => void;
+  searchKeys: string;
+  onSearch: () => void;
+  onGuide: () => void;
+}
+
+export function Sidebar({ collapsed, onToggle, searchKeys, onSearch, onGuide }: SidebarProps) {
   const { user } = useSession();
-  const { currentProjectId } = useWorkspaces();
-  const membership = user.memberships.find((m) => m.projectId === currentProjectId);
-  const role = user.isSystemAdmin ? "System Admin" : membership?.roleName ?? "Not on a project";
+  const { workspaces } = useMyWorkspaces();
+  const { pins } = usePins();
+  const pathname = usePathname();
+  const count = myTasks(workspaces, toIsoDate(new Date())).today.length;
+  const isPinned = (m: ProjectMembership) => pins.some((p) => p.projectId === m.projectId);
+  const pinned = user.memberships.filter(isPinned);
+  const rest = user.memberships.filter((m) => !isPinned(m));
+  const toggleLabel = collapsed ? "Expand the sidebar" : "Collapse the sidebar";
+  const nav = { collapsed, pathname };
   return (
     <>
-      <Link href="/" className="flex h-14 shrink-0 items-center gap-2.5 pl-16 text-lg font-extrabold">
-        <svg aria-hidden viewBox="0 0 44 16" className="h-4 w-11">
-          <path d="M4 8h36" stroke="var(--color-ink)" strokeWidth="4" />
-          <circle cx="6" cy="8" r="5" fill="#fff" stroke="var(--color-ink)" strokeWidth="3" />
-          <circle cx="38" cy="8" r="5" fill="var(--color-plate)" stroke="var(--color-ink)" strokeWidth="3" />
-        </svg>
-        Hybrid PM
-      </Link>
-      <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-3 py-2">
-        <div>
-          <nav aria-label="Quick access">
-            {quickLinks(user, membership).map(({ icon, label, href, unavailable }) => {
-              const Icon = ICONS[icon];
-              const content = <><Icon aria-hidden className="size-4.5 shrink-0" /> {label}</>;
-              if (unavailable) {
-                return (
-                  <p key={label} title={unavailable} className={`${ROW} cursor-not-allowed text-ink-soft opacity-70 hover:bg-transparent`}>
-                    {content}<span className="sr-only">. Not available. {unavailable}</span>
-                  </p>
-                );
-              }
-              if (href) return <Link key={label} href={href} className={ROW}>{content}</Link>;
-              return (
-                <button key={label} type="button" onClick={icon === "search" ? onSearch : onGuide} className={ROW}>
-                  {content}{icon === "search" && <kbd className="ml-auto font-sans text-sm text-ink-soft">{searchKeys}</kbd>}
-                </button>
-              );
-            })}
-          </nav>
-          {membership && <TopTasks projectId={membership.projectId} />}
-        </div>
-        <Pinned />
-        <Projects memberships={user.memberships} currentProjectId={currentProjectId} />
+      <div className={`flex shrink-0 items-center gap-1 px-2.5 pt-2.5 pb-3 ${collapsed ? "flex-col" : ""}`}>
+        <button type="button" onClick={onToggle} aria-expanded={!collapsed} aria-controls="sidebar" aria-label={toggleLabel} title={toggleLabel} className={ICON_BUTTON}>
+          <PanelLeft aria-hidden className="size-[17px]" />
+        </button>
+        {!collapsed && <Link href="/" className="mr-auto rounded-lg px-1.5 text-[15px] font-semibold">Hybrid PM</Link>}
+        <button type="button" onClick={onSearch} aria-label="Search" title={`Search (${searchKeys})`} className={ICON_BUTTON}><Search aria-hidden className="size-[17px]" /></button>
       </div>
-      <footer className="shrink-0 border-t border-line p-3">
-        <div className="flex items-center gap-2.5 px-1">
-          <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full bg-ink text-sm font-bold text-white">
-            {user.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join("")}
-          </span>
-          <p className="min-w-0 leading-tight">
-            <b className="block truncate">{user.name}</b>
-            <span className="block truncate text-sm text-ink-soft" title={user.email}>{role}</span>
-          </p>
-        </div>
-        <DevRoleSwitcher />
-      </footer>
+      <nav aria-label="Main" className="flex shrink-0 flex-col gap-1 px-2.5">
+        {canStartProject(user) && <NavLink {...nav} href="/projects/new" icon={Plus} label="New Project" />}
+        <NavLink
+          {...nav} href="/tasks/today" icon={ListChecks} label="Today's Top Tasks"
+          trailing={count > 0 && <span className="ml-auto rounded-full bg-hover px-2 text-xs leading-5 text-ink-soft">{count}<span className="sr-only"> tasks</span></span>}
+        />
+        <NavLink {...nav} href="/developer" icon={Code} label="Developer Access" />
+      </nav>
+      <ProjectList title="Pinned Projects" projects={pinned} pinned {...nav} className="max-h-[35%] shrink-0" none="Pin a project to keep it here." />
+      <ProjectList title="All Projects" projects={rest} pinned={false} {...nav} className="min-h-0 flex-1" none={user.memberships.length > 0 ? "Every project is pinned." : "You are not on a project yet."} />
+      <Profile collapsed={collapsed} onGuide={onGuide} />
     </>
   );
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return <section><h2 className="mb-1 px-2.5 text-sm font-bold text-ink-soft">{title}</h2>{children}</section>;
-}
-
-function TopTasks({ projectId }: { projectId: string }) {
-  const { entries, open } = useWorkspaces();
-  useEffect(() => {
-    void open(projectId);
-  }, [open, projectId]);
-  const workspace = entries[projectId]?.data;
-  if (!workspace) return null;
-  const { scope, priorities } = topPriorities(workspace, toIsoDate(new Date()));
+function NavLink({ href, icon: Icon, label, trailing, collapsed, pathname }: {
+  href: string; icon: LucideIcon; label: string; trailing?: ReactNode; collapsed: boolean; pathname: string;
+}) {
   return (
-    <div className="mt-5">
-      <Section title={scope === "mine" ? "Today's Top Tasks" : "Today's Top Tasks in the project"}>
-        {priorities.length === 0 ? <p className="px-2.5 text-sm text-ink-soft">Nothing is assigned to you.</p> : (
-          <ul>
-            {priorities.map(({ item, isOverdue, blocksPaidMilestone }) => (
-              <li key={item.code}>
-                <Link href={workItemHref(projectId, item)} title={item.title} className={`${ROW} items-start!`}>
-                  <span className={`mt-1.5 size-2 shrink-0 rounded-full ${blocksPaidMilestone ? "bg-signal" : ""}`}>
-                    {blocksPaidMilestone && <span className="sr-only">Blocks a paid milestone. </span>}
-                  </span>
-                  <span className="min-w-0 leading-snug">
-                    <span className="block truncate">{item.title}</span>
-                    <span className="block text-sm text-ink-soft">
-                      {item.code}{item.derivedDueDate && <span className={isOverdue ? "font-bold text-signal" : ""}>, {isOverdue ? "overdue since" : "due"} {shortDate(item.derivedDueDate)}</span>}
-                    </span>
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Section>
-    </div>
+    <Link href={href} aria-current={pathname === href ? "page" : undefined} aria-label={collapsed ? label : undefined} title={collapsed ? label : undefined} className={`${ROW} ${collapsed ? "justify-center px-0!" : ""}`}>
+      <Icon aria-hidden className="size-[17px] shrink-0 text-ink-soft" />
+      {!collapsed && <><span className="truncate">{label}</span>{trailing}</>}
+    </Link>
   );
 }
 
-function Pinned() {
-  const { user } = useSession();
-  const { pins, toggle } = usePins();
-  const here = useHere();
-  const visible = pins.filter((p) => user.memberships.some((m) => m.projectId === p.projectId));
+function ProjectList({ title, projects, pinned, none, className, collapsed, pathname }: {
+  title: string; projects: ProjectMembership[]; pinned: boolean; none: string; className: string; collapsed: boolean; pathname: string;
+}) {
+  const { entries } = useWorkspaces();
+  const { toggle } = usePins();
+  const open = projectIdIn(pathname);
+  const headingId = useId();
+  if (collapsed && projects.length === 0) return <div className={className} />;
   return (
-    <Section title="Pinned">
-      {visible.length === 0 ? <p className="px-2.5 text-sm text-ink-soft">Use the pin at the top of any project view to keep it here.</p> : (
-        <ul>
-          {visible.map((pin) => (
-            <li key={pin.href} className="flex items-center">
-              <Link href={pin.href} title={pin.label} aria-current={here === pin.href ? "page" : undefined} className={`${ROW} min-w-0`}><span className="truncate">{pin.label}</span></Link>
-              <button type="button" aria-label={`Unpin ${pin.label}`} title="Unpin" onClick={() => toggle(pin)} className="grid size-9 shrink-0 place-items-center rounded-md text-ink-soft hover:bg-sheet/70 hover:text-ink">
-                <PinOff aria-hidden className="size-4" />
-              </button>
+    <section aria-labelledby={headingId} className={`mt-6 flex flex-col ${className}`}>
+      <h2 id={headingId} className={collapsed ? "sr-only" : "mb-1.5 shrink-0 px-5 text-[11px] font-medium tracking-wider text-ink-soft uppercase"}>{title}</h2>
+      <ul className="flex min-h-0 flex-col gap-0.5 overflow-y-auto px-2.5 pb-2">
+        {projects.length === 0 && <li className="px-2.5 text-[13px] text-ink-soft">{none}</li>}
+        {projects.map((m) => {
+          const overruns = entries[m.projectId]?.data?.scheduleWarnings.length;
+          const status = overruns === undefined ? "" : overruns > 0 ? "has schedule overruns" : "on schedule";
+          const pinLabel = `${pinned ? "Unpin" : "Pin"} ${m.projectName}`;
+          const PinIcon = pinned ? PinOff : Pin;
+          return (
+            <li key={m.projectId} className="group relative">
+              <Link
+                href={`/projects/${m.projectId}`} aria-current={open === m.projectId ? "page" : undefined}
+                title={`${m.projectName}${status && `, ${status}`}`} className={`${ROW} ${collapsed ? "justify-center px-0!" : "group-hover:pr-9"}`}
+              >
+                <span aria-hidden className={`mx-[5px] size-[7px] shrink-0 rounded-full ${!status ? "bg-line" : overruns ? "bg-signal" : "bg-clear"}`} />
+                <span className={collapsed ? "sr-only" : "truncate"}>{m.projectName}</span>
+                {status && <span className="sr-only">, {status}</span>}
+              </Link>
+              {!collapsed && (
+                <button
+                  type="button" aria-label={pinLabel} title={pinLabel}
+                  onClick={() => toggle({ projectId: m.projectId, label: m.projectName, href: `/projects/${m.projectId}` })}
+                  className="absolute top-[3px] right-1 grid size-7 place-items-center rounded-md text-ink-soft opacity-0 group-hover:opacity-100 hover:text-ink focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
+                >
+                  <PinIcon aria-hidden className="size-3.5" />
+                </button>
+              )}
             </li>
-          ))}
-        </ul>
-      )}
-    </Section>
+          );
+        })}
+      </ul>
+    </section>
   );
 }
 
-/** The current address, with the part of the query that names what is shown. */
-export function useHere(): string {
-  const pathname = usePathname();
-  const focus = useSearchParams().get("focus");
-  return focus ? `${pathname}?focus=${encodeURIComponent(focus)}` : pathname;
-}
-
-function Projects({ memberships, currentProjectId }: { memberships: ProjectMembership[]; currentProjectId: string | null }) {
+/** Who is signed in, with everything that is about the app rather than a project. */
+function Profile({ collapsed, onGuide }: { collapsed: boolean; onGuide: () => void }) {
   const { user } = useSession();
-  return (
-    <Section title="All Projects">
-      {memberships.length === 0 && (
-        <p className="px-2.5 text-sm text-ink-soft">{user.isSystemAdmin ? "You are not a member of any project. Manage all of them in System Settings." : "Ask a Project Admin to invite you."}</p>
-      )}
-      <ul>{memberships.map((m) => <Project key={m.projectId} membership={m} isCurrent={m.projectId === currentProjectId} />)}</ul>
-    </Section>
-  );
-}
-
-/** An open project reads as a line with its views as stations. The filled one is where you are. */
-function Project({ membership, isCurrent }: { membership: ProjectMembership; isCurrent: boolean }) {
-  const [isOpen, setOpen] = useState(isCurrent);
+  const { currentProjectId } = useWorkspaces();
+  const { theme, setTheme } = useTheme();
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLElement>(null);
   const pathname = usePathname();
+  useEffect(() => setOpen(false), [pathname]);
   useEffect(() => {
-    if (isCurrent) setOpen(true);
-  }, [isCurrent]);
-  const root = `/projects/${membership.projectId}`;
+    if (!open) return;
+    const onPointer = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    window.addEventListener("pointerdown", onPointer);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("pointerdown", onPointer);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+  const role = user.isSystemAdmin ? "System Admin" : user.memberships.find((m) => m.projectId === currentProjectId)?.roleName ?? "Not on a project";
   return (
-    <li>
-      <button type="button" aria-expanded={isOpen} onClick={() => setOpen(!isOpen)} title={membership.organizationName} className={`${ROW} ${isCurrent ? "font-bold" : ""}`}>
-        <ChevronRight aria-hidden className={`size-4 shrink-0 transition-transform ${isOpen ? "rotate-90" : ""}`} />
-        <span className="truncate">{membership.projectName}</span>
-      </button>
-      {isOpen && (
-        <ul className="relative mb-2 ml-[1.05rem] before:absolute before:inset-y-4 before:left-0 before:w-0.75 before:bg-rail">
-          {projectViews(membership).map(({ label, href }) => {
-            const active = href === root ? pathname === root : pathname.startsWith(href);
-            return (
-              <li key={href}>
-                <Link href={href} aria-current={active ? "page" : undefined} className="group relative flex min-h-8 items-center rounded-md pl-5 hover:underline aria-[current=page]:font-bold">
-                  <span aria-hidden className="absolute -left-[0.28rem] size-3 rounded-full border-2 border-rail bg-sheet group-aria-[current=page]:border-ink group-aria-[current=page]:bg-ink" />
-                  {label}
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
+    <footer ref={box} className="relative shrink-0 border-t border-line p-2.5">
+      {open && (
+        <div className="absolute bottom-full left-2.5 z-10 mb-1 w-[238px] rounded-xl border border-line bg-sheet p-1.5">
+          {user.isSystemAdmin && <Link href="/sysadmin" className={ROW}><Settings aria-hidden className="size-[17px] text-ink-soft" /> System Settings</Link>}
+          <button type="button" onClick={() => { setOpen(false); onGuide(); }} className={ROW}><HelpCircle aria-hidden className="size-[17px] text-ink-soft" /> Interactive Guide</button>
+          <label className="flex items-center gap-2 px-2.5 py-1 text-[13px] text-ink-soft">
+            Theme
+            <select value={theme} onChange={(e) => setTheme(e.target.value as Theme)} className="h-[30px] min-w-0 flex-1 rounded-lg border border-line bg-transparent px-1.5 text-ink">
+              {Object.entries(THEMES).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+            </select>
+          </label>
+          {collapsed && <div className="pb-1"><DevRoleSwitcher /></div>}
+        </div>
       )}
-    </li>
+      <button type="button" aria-expanded={open} aria-label={`${user.name}, ${role}. Theme, guide and settings`} title={user.email} onClick={() => setOpen(!open)} className={`flex w-full items-center gap-2.5 rounded-lg p-1.5 text-left hover:bg-hover ${collapsed ? "justify-center px-0!" : ""}`}>
+        <span aria-hidden className="grid size-7 shrink-0 place-items-center rounded-full bg-ink text-[11px] font-medium text-on-ink">
+          {user.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join("")}
+        </span>
+        {!collapsed && <span className="min-w-0 text-[13.5px] leading-tight"><span className="block truncate">{user.name}</span><span className="block truncate text-xs text-ink-soft">{role}</span></span>}
+      </button>
+      {!collapsed && <div className="mt-1.5"><DevRoleSwitcher /></div>}
+    </footer>
   );
 }

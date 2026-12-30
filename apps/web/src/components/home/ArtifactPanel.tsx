@@ -12,12 +12,12 @@ import { Briefing } from "@/components/views/Triage";
 import type { Artifact, Thread } from "@/lib/thread";
 import { useWorkspace } from "@/lib/workspace";
 
-export const ARTIFACTS: Record<Artifact["kind"], { title: string; view: string }> = {
-  gantt: { title: "Hybrid Gantt", view: "gantt" },
-  trains: { title: "Release trains by WSJF", view: "release-trains" },
-  triage: { title: "Daily triage", view: "my-work" },
-  coach: { title: "Draft plan", view: "onboarding" },
-  import: { title: "Excel import", view: "onboarding" },
+export const ARTIFACTS: Record<Artifact["kind"], { title: string; path: (projectId: string) => string }> = {
+  gantt: { title: "Hybrid Gantt", path: (id) => `/projects/${id}/gantt` },
+  trains: { title: "Release trains by WSJF", path: (id) => `/projects/${id}/release-trains` },
+  triage: { title: "Daily briefing", path: () => "/tasks/today" },
+  coach: { title: "Draft plan", path: (id) => `/projects/new?project=${id}` },
+  import: { title: "Excel import", path: (id) => `/projects/${id}/onboarding` },
 };
 
 /** The live view beside the conversation. It is the same component as the full page, on the same data. */
@@ -28,29 +28,29 @@ export function ArtifactPanel({ artifact, thread, onClose, onCommitted, onImport
   onPlanSaved: (message: string) => Promise<void>;
 }) {
   const { workspace: { project } } = useWorkspace();
-  const { title, view } = ARTIFACTS[artifact.kind];
+  const { title, path } = ARTIFACTS[artifact.kind];
   return (
     <section aria-label={title} className="flex h-full min-w-0 flex-col">
       <header className="flex items-center gap-1 border-b border-line bg-sheet py-2 pr-2 pl-5">
-        <h2 className="mr-auto truncate text-lg">{title}</h2>
-        <Link href={`/projects/${project.id}/${view}`} className="inline-flex min-h-10 items-center gap-2 rounded-md px-3 font-bold hover:bg-rail-pale">
-          <Maximize2 aria-hidden className="size-4" /> Open full screen
+        <h2 className="mr-auto truncate text-base">{title}</h2>
+        <Link href={path(project.id)} className="inline-flex min-h-9 items-center gap-2 rounded-lg px-3 text-[13.5px] hover:bg-hover">
+          <Maximize2 aria-hidden className="size-4" /> Open the page
         </Link>
-        <button type="button" onClick={onClose} aria-label={`Close ${title}`} title="Close" className="grid size-10 place-items-center rounded-md hover:bg-rail-pale">
+        <button type="button" onClick={onClose} aria-label={`Close ${title}`} title="Close" className="grid size-10 place-items-center rounded-md hover:bg-hover">
           <X aria-hidden className="size-5" />
         </button>
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto p-5">
         {artifact.kind === "gantt" && <GanttView embedded />}
         {artifact.kind === "trains" && <Trains proposal={artifact.proposal} onSaved={onPlanSaved} />}
-        {artifact.kind === "triage" && <div className="bg-sheet p-5"><Briefing briefing={artifact.briefing} /></div>}
+        {artifact.kind === "triage" && <div><Briefing briefing={artifact.briefing} /></div>}
         {artifact.kind === "coach" && (
-          <div className="bg-sheet p-5">
+          <div>
             <DraftPlan state={thread.draft} busy={thread.pending !== null} committed={thread.committed} onCommitted={onCommitted} />
           </div>
         )}
         {artifact.kind === "import" && (artifact.result
-          ? <div className="bg-sheet p-5"><ImportOutcome result={artifact.result} onResult={onImported} /></div>
+          ? <div><ImportOutcome result={artifact.result} onResult={onImported} /></div>
           : <ExcelImport />)}
       </div>
     </section>

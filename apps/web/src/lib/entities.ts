@@ -1,26 +1,22 @@
 /** Finds what a project code stands for, and where it lives in the app. Pure. */
 import type { Workspace } from "@hybrid-pm/shared";
 
-export type EntityKind = "milestone" | "task" | "train" | "sprint" | "work_item";
+/** An issue is any work item. Epics are issues too, named apart because links often mean them. */
+export type EntityType = "project" | "milestone" | "task" | "train" | "sprint" | "epic" | "issue";
 export interface Entity {
-  kind: EntityKind;
+  type: EntityType;
   code: string;
   name: string;
   href: string;
 }
 
-const PATHS = {
-  milestone: "gantt?focus=", task: "gantt?focus=", train: "release-trains?focus=", sprint: "sprints/",
-} as const;
+const PATHS: Record<Exclude<EntityType, "project">, string> = {
+  milestone: "gantt?focus=", task: "gantt?focus=", train: "release-trains?focus=", sprint: "sprints/", epic: "issues/", issue: "issues/",
+};
 
-export function entityHref(projectId: string, kind: keyof typeof PATHS, code: string): string {
-  return `/projects/${projectId}/${PATHS[kind]}${encodeURIComponent(code)}`;
-}
-
-/** The board a work item is on, with its details open. */
-export function workItemHref(projectId: string, item: { code: string; sprintCode: string | null }): string {
-  const board = item.sprintCode === null ? `/projects/${projectId}/board` : entityHref(projectId, "sprint", item.sprintCode);
-  return `${board}?item=${encodeURIComponent(item.code)}`;
+/** The canonical page of anything in a project. */
+export function entityHref(projectId: string, type: EntityType, id: string): string {
+  return type === "project" ? `/projects/${id}` : `/projects/${projectId}/${PATHS[type]}${encodeURIComponent(id)}`;
 }
 
 const cache = new WeakMap<Workspace, ReadonlyMap<string, Entity>>();
@@ -33,10 +29,10 @@ export function entitiesOf(workspace: Workspace): ReadonlyMap<string, Entity> {
   const known = cache.get(workspace);
   if (known) return known;
   const { id } = workspace.project;
-  const entity = (kind: keyof typeof PATHS) => ({ code, name }: { code: string; name: string }): Entity =>
-    ({ kind, code, name, href: entityHref(id, kind, code) });
+  const entity = (type: EntityType) => ({ code, name }: { code: string; name: string }): Entity =>
+    ({ type, code, name, href: entityHref(id, type, code) });
   const all: Entity[] = [
-    ...workspace.workItems.map((w): Entity => ({ kind: "work_item", code: w.code, name: w.title, href: workItemHref(id, w) })),
+    ...workspace.workItems.map((w) => entity(w.type === "epic" ? "epic" : "issue")({ code: w.code, name: w.title })),
     ...workspace.releaseTrains.map(entity("train")),
     ...workspace.sprints.map(entity("sprint")),
     ...workspace.tasks.map(entity("task")),
@@ -71,4 +67,15 @@ export function splitDescription(description: string | null): { about: string; c
     .map((line) => line.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, "").trim())
     .filter(Boolean);
   return { about: about.trim(), criteria };
+}
+
+/** What an item belongs to: milestone first, closest parent last. */
+export function parentChain({ workItems, tasks }: Workspace, item: Workspace["workItems"][number]): string[] {
+  const byCode = new Map(workItems.map((w) => [w.code, w]));
+  const parents: string[] = [];
+  for (let parent = byCode.get(item.parentCode ?? ""); parent && !parents.includes(parent.code); parent = byCode.get(parent.parentCode ?? "")) {
+    parents.push(parent.code);
+  }
+  const task = tasks.find((t) => t.code === item.waterfallTaskCode);
+  return [...(task ? [task.milestoneCode, task.code] : []), ...parents.reverse()];
 }

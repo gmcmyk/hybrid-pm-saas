@@ -54,6 +54,21 @@ async function send<T>(userId: string | null, path: string, options: RequestOpti
 /** Local development only. */
 export const listDevUsers = () => send<CurrentUser[]>(null, "/dev/users");
 
+export interface TriedRequest {
+  status: number;
+  milliseconds: number;
+  body: unknown;
+}
+/** Sends a read and reports the raw answer, for the developer page. */
+export async function tryRequest(userId: string, path: string): Promise<TriedRequest> {
+  const started = performance.now();
+  const response = await fetch(`${BASE}${path}`, { headers: { "x-user-id": userId }, cache: "no-store" }).catch(() => {
+    throw new ApiRequestError(0, "offline", "The server cannot be reached. Check your connection and try again.");
+  });
+  const body: unknown = await response.json().catch(() => null);
+  return { status: response.status, milliseconds: Math.round(performance.now() - started), body };
+}
+
 export function createApiClient(userId: string) {
   const get = <T>(path: string) => send<T>(userId, path);
   const write = <T>(method: "POST" | "PUT" | "PATCH", path: string, json: unknown = {}, accept: number[] = []) =>

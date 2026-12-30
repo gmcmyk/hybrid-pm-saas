@@ -37,7 +37,7 @@ export function GanttView({ embedded = false }: { embedded?: boolean }) {
     return (
       <Empty title="This project has no plan yet">
         {can("plan:edit") ? (
-          <><Link href={`/projects/${project.id}/onboarding`} className="font-bold underline">Import a workbook or plan with the coach</Link> to see the timeline.</>
+          <><Link href={`/projects/new?project=${project.id}`} className="font-semibold underline">Import a workbook or plan with the coach</Link> to see the timeline.</>
         ) : "A Project Admin or Project Manager needs to add the plan first."}
       </Empty>
     );
@@ -90,8 +90,8 @@ function Collisions({ warnings, onSelect }: { warnings: Workspace["scheduleWarni
           {warnings.map((w) => (
             <li key={`${w.entityCode}-${w.limitCode}`}>
               {kinds[w.entityType]}{" "}
-              <EntityLink code={w.entityCode} />{" "}
-              ends {shortDate(w.entityDate)}, {days(w.overrunDays)} after {w.limitType === "milestone" ? "milestone" : "task"} <EntityLink code={w.limitCode} /> ({shortDate(w.limitDate)}).{" "}
+              <EntityLink id={w.entityCode} />{" "}
+              ends {shortDate(w.entityDate)}, {days(w.overrunDays)} after {w.limitType === "milestone" ? "milestone" : "task"} <EntityLink id={w.limitCode} /> ({shortDate(w.limitDate)}).{" "}
               {canTrace.has(w.entityCode) && <button type="button" onClick={() => onSelect(w.entityCode)} className="underline underline-offset-2">See what depends on it</button>}
             </li>
           ))}
@@ -103,11 +103,11 @@ function Collisions({ warnings, onSelect }: { warnings: Workspace["scheduleWarni
 
 function Legend() {
   return (
-    <ul className="mb-3 flex flex-wrap gap-x-6 gap-y-2 text-sm">
-      <li className="flex items-center gap-2"><span className="h-3 w-8 bg-signal" /> Critical path</li>
-      <li className="flex items-center gap-2"><span className="h-3 w-8 bg-rail" /> Task with slack</li>
+    <ul className="mb-4 flex flex-wrap gap-x-6 gap-y-2 text-[13px] text-ink-soft">
+      <li className="flex items-center gap-2"><span className="h-3 w-8 rounded-sm bg-signal" /> Critical path</li>
+      <li className="flex items-center gap-2"><span className="h-3 w-8 rounded-sm bg-rail" /> Task with slack</li>
       <li className="flex items-center gap-2"><span className="h-1.5 w-8 bg-ink-soft" /> Sprint</li>
-      <li className="flex items-center gap-2"><span className="size-4 rounded-full border-4 border-ink bg-white" /> Planned milestone</li>
+      <li className="flex items-center gap-2"><span className="size-4 rounded-full border-2 border-ink bg-sheet" /> Planned milestone</li>
       <li className="flex items-center gap-2"><PaidPlate>$</PaidPlate> Paid deliverable</li>
       <li className="flex items-center gap-2"><span className="h-4 w-1 bg-signal" /> Expected after the plan</li>
     </ul>
@@ -125,7 +125,7 @@ function Row({ code, label, scale, today, children, tall = false }: {
       <div className="sticky left-0 z-20 flex items-center border-r border-line bg-sheet px-2 py-1 group-aria-[current=true]:bg-rail-pale sm:px-4">{label}</div>
       <div className={`relative ${tall ? "min-h-14" : "h-9"}`}>
         {scale.months.map((m) => <span key={m.date} className="absolute inset-y-0 w-px bg-line" style={{ left: `${m.left}%` }} />)}
-        {showToday && <span className="absolute inset-y-0 w-0.5 bg-ink/40" style={{ left: `${scale.at(today)}%` }} />}
+        {showToday && <span className="absolute inset-y-0 w-px bg-ink-soft" style={{ left: `${scale.at(today)}%` }} />}
         {children}
       </div>
     </div>
@@ -135,16 +135,16 @@ function Row({ code, label, scale, today, children, tall = false }: {
 function Axis({ scale, today }: { scale: TimelineScale; today: string }) {
   const showToday = today >= scale.start && today <= scale.end;
   return (
-    <div className="grid grid-cols-[var(--labels)_minmax(0,1fr)] border-b-2 border-ink text-sm">
+    <div className="grid grid-cols-[var(--labels)_minmax(0,1fr)] border-b border-line text-[13px] text-ink-soft">
       <div className="sticky left-0 z-20 border-r border-line bg-sheet" />
       <div className="relative h-12">
         {scale.months.map((m) => (
-          <span key={m.date} className="absolute bottom-1 pl-1.5 font-bold" style={{ left: `${m.left}%` }}>
+          <span key={m.date} className="absolute bottom-1 pl-1.5" style={{ left: `${m.left}%` }}>
             {new Date(`${m.date}T00:00:00Z`).toLocaleDateString("en-GB", { month: "long", timeZone: "UTC" })}
           </span>
         ))}
         {showToday && (
-          <span className="absolute top-1 -translate-x-1/2 rounded-[3px] bg-ink px-1.5 text-white" style={{ left: `${scale.at(today)}%` }}>Today</span>
+          <span className="absolute top-1 -translate-x-1/2 rounded-lg bg-ink px-1.5 text-on-ink" style={{ left: `${scale.at(today)}%` }}>Today</span>
         )}
       </div>
     </div>
@@ -166,20 +166,20 @@ function MilestoneLine({ milestone: m, tasks, sprints, scale, today, onSelect }:
         label={
           <div>
             <button type="button" onClick={() => onSelect(m.code)} className="text-left hover:underline"><h2 className="text-base">{m.name}</h2></button>
-            <p className="text-sm text-ink-soft"><EntityLink code={m.code} />, planned {shortDate(m.plannedDate)}</p>
+            <p className="text-sm text-ink-soft"><EntityLink id={m.code} />, planned {shortDate(m.plannedDate)}</p>
           </div>
         }
       >
         {lineStart < m.plannedDate && (
-          <span className="absolute top-1/2 h-1.5 -translate-y-1/2 bg-ink" style={{ left: `${scale.at(lineStart)}%`, width: `${station - scale.at(lineStart)}%` }} />
+          <span className="absolute top-1/2 h-0.5 -translate-y-1/2 bg-ink" style={{ left: `${scale.at(lineStart)}%`, width: `${station - scale.at(lineStart)}%` }} />
         )}
         {derived && slip > 0 && (
           <>
-            <span className="absolute top-1/2 h-0 border-t-4 border-dotted border-signal -translate-y-1/2" style={{ left: `${station}%`, width: `${scale.at(derived) - station}%` }} />
-            <span title={`Expected ${longDate(derived)}`} className="absolute top-2 bottom-2 w-1 bg-signal" style={{ left: `${scale.at(derived)}%` }} />
+            <span className="absolute top-1/2 h-0 border-t-2 border-dotted border-signal -translate-y-1/2" style={{ left: `${station}%`, width: `${scale.at(derived) - station}%` }} />
+            <span title={`Expected ${longDate(derived)}`} className="absolute top-3 bottom-3 w-0.5 bg-signal" style={{ left: `${scale.at(derived)}%` }} />
           </>
         )}
-        <span title={`Planned ${longDate(m.plannedDate)}`} className={`absolute top-1/2 z-10 grid size-7 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-4 border-ink text-xs font-extrabold ${m.isPaidDeliverable ? "bg-plate" : "bg-white"}`} style={{ left: `${station}%` }}>
+        <span title={`Planned ${longDate(m.plannedDate)}`} className={`absolute top-1/2 z-10 grid size-6 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 border-ink text-xs font-semibold ${m.isPaidDeliverable ? "bg-plate text-plate-ink" : "bg-sheet"}`} style={{ left: `${station}%` }}>
           {m.isPaidDeliverable && "$"}
         </span>
         <p
@@ -211,11 +211,11 @@ function TaskRow({ task: t, scale, today, onSelect }: { task: Task; scale: Timel
   return (
     <Row
       code={t.code} scale={scale} today={today}
-      label={<span className={`truncate text-sm ${t.parentCode ? "pl-4 sm:pl-7" : "sm:pl-3"}`} title={t.name}><EntityLink code={t.code} /> {t.name}</span>}
+      label={<span className={`truncate text-sm ${t.parentCode ? "pl-4 sm:pl-7" : "sm:pl-3"}`} title={t.name}><EntityLink id={t.code} /> {t.name}</span>}
     >
       <button
         type="button" onClick={() => onSelect(t.code)} title={detail} aria-label={detail}
-        className={`absolute top-1/2 h-6 -translate-y-1/2 overflow-hidden rounded-[2px] px-2 text-left text-sm leading-6 font-bold whitespace-nowrap text-white hover:brightness-110 ${t.isCriticalPath ? "bg-signal" : "bg-rail"}`}
+        className={`absolute top-1/2 h-6 -translate-y-1/2 overflow-hidden rounded-sm px-2 text-left text-sm leading-6 font-semibold whitespace-nowrap text-on-ink hover:brightness-110 ${t.isCriticalPath ? "bg-signal" : "bg-rail"}`}
         style={scale.span(t.plannedStart, t.plannedEnd)}
       >
         {days(t.durationDays)}{progress}
@@ -228,10 +228,10 @@ function SprintRow({ sprint: s, scale, today }: { sprint: Sprint; scale: Timelin
   const { workspace } = useWorkspace();
   const late = workspace.scheduleWarnings.some((w) => w.entityType === "sprint" && w.entityCode === s.code);
   return (
-    <Row code={s.code} scale={scale} today={today} label={<span title={s.name} className="truncate pl-3 text-sm sm:pl-7 text-ink-soft"><EntityLink code={s.code} /> {s.name}, {shortDate(s.startDate)} to {shortDate(s.endDate)}</span>}>
+    <Row code={s.code} scale={scale} today={today} label={<span title={s.name} className="truncate pl-3 text-sm sm:pl-7 text-ink-soft"><EntityLink id={s.code} /> {s.name}, {shortDate(s.startDate)} to {shortDate(s.endDate)}</span>}>
       <span
         title={`${s.code}, ${longDate(s.startDate)} to ${longDate(s.endDate)}${late ? ", overruns its deadline" : ""}`}
-        className={`absolute top-1/2 h-2 -translate-y-1/2 bg-ink-soft ${late ? "border-r-8 border-signal" : ""}`}
+        className={`absolute top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-ink-soft ${late ? "border-r-8 border-signal" : ""}`}
         style={scale.span(s.startDate, s.endDate)}
       />
     </Row>
@@ -259,7 +259,7 @@ function DependencyDrawer({ code, onSelect, onClose }: { code: string; onSelect:
     <ul className="space-y-1">
       {codes.map((c) => (
         <li key={c}>
-          <EntityLink code={c} onNavigate={onClose} />{" "}
+          <EntityLink id={c} onNavigate={onClose} />{" "}
           <button type="button" title={`Show links for ${c}`} onClick={() => onSelect(c)} className="text-left underline decoration-line underline-offset-4 hover:decoration-ink">{names.get(c)}</button>
         </li>
       ))}

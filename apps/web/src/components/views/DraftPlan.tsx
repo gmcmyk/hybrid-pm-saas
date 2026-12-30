@@ -51,7 +51,7 @@ export function DraftPlan({ state, busy, committed, onCommitted }: {
         {CHECKLIST.map(([key, label]) => {
           const done = state?.completenessChecklist[key] ?? false;
           return (
-            <li key={key} className={`flex items-center gap-1.5 ${done ? "font-bold text-clear" : "text-ink-soft"}`}>
+            <li key={key} className={`flex items-center gap-1.5 ${done ? "font-semibold text-clear" : "text-ink-soft"}`}>
               {done ? <CircleCheck aria-hidden className="size-5" /> : <Circle aria-hidden className="size-5" />}
               {label}<span className="sr-only">{done ? ", done" : ", not yet"}</span>
             </li>
@@ -99,7 +99,7 @@ function Preview({ draft }: { draft: DraftWorkbook }) {
         if (rows.length === 0) return null;
         return (
           <table key={key} className="table-plain">
-            <caption className="pb-1 text-left font-extrabold">{title}</caption>
+            <caption className="pb-1 text-left font-semibold">{title}</caption>
             <thead><tr>{columns.map(([column, label]) => <th key={column}>{label}</th>)}</tr></thead>
             <tbody>{rows.map((row, i) => <tr key={i} data-entity={String(row[columns[0]![0]] ?? "")}>{columns.map(([column]) => <td key={column}><Cell column={column} value={row[column]} /></td>)}</tr>)}</tbody>
           </table>

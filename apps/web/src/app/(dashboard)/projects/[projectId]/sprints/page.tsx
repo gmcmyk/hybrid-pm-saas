@@ -15,7 +15,7 @@ export default function SprintsPage() {
   return (
     <>
       <PageHeader title="Sprints" intro="In date order. Open one to see its board and the milestone it works toward." />
-      <div className="overflow-x-auto bg-sheet px-4">
+      <div className="overflow-x-auto">
         <table className="table-plain">
           <thead><tr><th>Sprint</th><th>Dates</th><th>Supports</th><th>Release train</th><th>Load</th><th>Schedule</th></tr></thead>
           <tbody>
@@ -24,12 +24,12 @@ export default function SprintsPage() {
               const late = scheduleWarnings.find((w) => w.entityType === "sprint" && w.entityCode === s.code);
               return (
                 <tr key={s.code}>
-                  <td className="min-w-40"><EntityLink code={s.code} /> {s.name}{s.startDate <= today && today <= s.endDate && <span className="block text-sm font-bold text-rail">Running now</span>}</td>
+                  <td className="min-w-40"><EntityLink id={s.code} /> {s.name}{s.startDate <= today && today <= s.endDate && <span className="block text-sm font-semibold text-rail">Running now</span>}</td>
                   <td className="whitespace-nowrap">{shortDate(s.startDate)} to {shortDate(s.endDate)}</td>
-                  <td>{s.waterfallTaskCode ? <EntityLink code={s.waterfallTaskCode} /> : "Nothing"}</td>
-                  <td>{s.releaseTrainCode ? <EntityLink code={s.releaseTrainCode} /> : "None"}</td>
+                  <td>{s.waterfallTaskCode ? <EntityLink id={s.waterfallTaskCode} /> : "Nothing"}</td>
+                  <td>{s.releaseTrainCode ? <EntityLink id={s.releaseTrainCode} /> : "None"}</td>
                   <td className="min-w-48"><SprintLoad committed={committed} finished={finished} capacity={s.capacityPoints} /></td>
-                  <td className="min-w-40">{late ? <span className="font-bold text-signal">Overruns <EntityLink code={late.limitCode} /></span> : "Fits"}</td>
+                  <td className="min-w-40">{late ? <span className="font-semibold text-signal">Overruns <EntityLink id={late.limitCode} /></span> : "Fits"}</td>
                 </tr>
               );
             })}
