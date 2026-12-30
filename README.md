@@ -40,7 +40,7 @@ pnpm db:seed           # add default models, templates, a System Admin and a dem
 pnpm dev               # start the API and the web app
 ```
 
-Open http://127.0.0.1:3000. The yellow bar at the top switches between the demo users, one for each role. **Interactive Guide** in the top bar explains the app in six steps.
+Open http://127.0.0.1:3000. The home screen is a prompt box: ask about risks, release trains or your day, import a workbook, or draft a plan, and the matching live view opens beside the conversation. The yellow switcher at the bottom of the sidebar changes between the demo users, one for each role. **Interactive Guide** in the sidebar explains the app in six steps.
 
 The database credentials in `.env.example` and `docker-compose.yml` are for local development only. Do not use them in a deployed environment.
 

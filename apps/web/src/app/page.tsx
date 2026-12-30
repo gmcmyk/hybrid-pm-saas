@@ -1,21 +1,29 @@
 "use client";
-import { useRouter } from "next/navigation";
-import { useEffect } from "react";
-import { Empty, Loading } from "@/components/ui";
-import { homeOf, useSession } from "@/lib/session";
+import Link from "next/link";
+import { HomeCanvas } from "@/components/home/HomeCanvas";
+import { Empty } from "@/components/ui";
+import { WorkItemPanel } from "@/components/WorkItemPanel";
+import { useSession } from "@/lib/session";
+import { useWorkspaces, WorkspaceProvider } from "@/lib/workspace";
 
-/** Sends each person to the view their role is for. */
 export default function HomePage() {
   const { user } = useSession();
-  const router = useRouter();
-  const home = homeOf(user);
-  useEffect(() => {
-    if (home !== "/") router.replace(home);
-  }, [home, router]);
-  if (home !== "/") return <Loading label="Opening your workspace" />;
+  const { currentProjectId } = useWorkspaces();
+  if (!currentProjectId) {
+    return (
+      <main className="mx-auto max-w-3xl p-6">
+        {user.isSystemAdmin ? (
+          <Empty title="You are not a member of any project">
+            Conversations are about one project. <Link href="/sysadmin#new-project" className="font-bold underline">Create a project</Link>, or ask a Project Admin to add you to theirs.
+          </Empty>
+        ) : <Empty title="You are not on a project yet">Ask a Project Admin to invite {user.email}.</Empty>}
+      </main>
+    );
+  }
   return (
-    <main className="mx-auto max-w-3xl p-6">
-      <Empty title="You are not on a project yet">Ask a Project Admin to invite {user.email}.</Empty>
-    </main>
+    <WorkspaceProvider key={currentProjectId} projectId={currentProjectId}>
+      <HomeCanvas />
+      <WorkItemPanel />
+    </WorkspaceProvider>
   );
 }

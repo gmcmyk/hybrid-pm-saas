@@ -1,8 +1,8 @@
 "use client";
 import { Notice, PageHeader } from "@/components/ui";
 import { useWorkspace } from "@/lib/workspace";
-import { CoachWizard } from "./CoachWizard";
-import { ExcelImport } from "./ExcelImport";
+import { CoachWizard } from "@/components/views/CoachWizard";
+import { ExcelImport } from "@/components/views/ExcelImport";
 
 export default function OnboardingPage() {
   const { workspace, can } = useWorkspace();

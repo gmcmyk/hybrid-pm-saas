@@ -107,19 +107,6 @@ export function PaidPlate({ children }: { children: ReactNode }) {
   return <span className="inline-flex items-center rounded-[3px] bg-plate px-1.5 py-px text-sm font-extrabold text-ink">{children}</span>;
 }
 
-/** Badges come from the engine as "Blocks Paid Deliverable MS-2" or "Blocks Critical Path WF-2". */
-export function ImpactBadge({ badge }: { badge: string }) {
-  const words = badge.split(" ");
-  const code = words.pop();
-  const text = <span>{words.join(" ")} <span className="whitespace-nowrap">{code}</span></span>;
-  if (badge.startsWith("Blocks Paid")) return <PaidPlate><span className="mr-1">$</span>{text}</PaidPlate>;
-  return (
-    <span className="inline-flex items-center gap-1 rounded-[3px] bg-signal px-1.5 py-px text-sm font-bold text-white">
-      <TriangleAlert aria-hidden className="size-3.5 shrink-0" /> {text}
-    </span>
-  );
-}
-
 export function PageHeader({ title, intro, actions }: { title: string; intro?: string; actions?: ReactNode }) {
   return (
     <header className="mb-6 flex flex-wrap items-end justify-between gap-4">

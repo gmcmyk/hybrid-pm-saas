@@ -1,6 +1,7 @@
 "use client";
 import type { ModelRegistryEntry, SysadminOverview } from "@hybrid-pm/shared";
-import { type FormEvent, useCallback, useState } from "react";
+import Link from "next/link";
+import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { Button, Field, Loading, Notice, PageHeader } from "@/components/ui";
 import { TIERS } from "@/lib/format";
 import { useAction, useResource } from "@/lib/hooks";
@@ -48,6 +49,7 @@ export default function SysadminPage() {
 }
 
 function Organizations({ overview }: { overview: SysadminOverview }) {
+  const { user } = useSession();
   return (
     <section>
       <h2 className="mb-4 text-2xl">Organizations and projects</h2>
@@ -66,7 +68,7 @@ function Organizations({ overview }: { overview: SysadminOverview }) {
                   <thead><tr><th>Code</th><th>Project</th><th>Project Admin</th><th>Members</th></tr></thead>
                   <tbody>
                     {org.projects.map((p) => (
-                      <tr key={p.id}><td className="font-bold">{p.code}</td><td>{p.name}</td><td>{p.admins.join(", ")}</td><td>{p.memberCount}</td></tr>
+                      <tr key={p.id}><td className="font-bold">{user.memberships.some((m) => m.projectId === p.id) ? <Link href={`/projects/${p.id}`} className="hover:underline">{p.code}</Link> : p.code}</td><td>{p.name}</td><td>{p.admins.join(", ")}</td><td>{p.memberCount}</td></tr>
                     ))}
                   </tbody>
                 </table>
@@ -108,9 +110,16 @@ function NewProject({ overview, onSaved }: { overview: SysadminOverview; onSaved
     });
     await onSaved(`Created project ${name}`);
   });
+  // The form loads after the page does, so the browser cannot scroll to it by itself.
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (window.location.hash !== "#new-project") return;
+    form.current?.scrollIntoView({ block: "center" });
+    form.current?.querySelector<HTMLElement>("select, input")?.focus({ preventScroll: true });
+  }, []);
   const organizations = overview.organizations.filter((o) => o.status === "active");
   return (
-    <form onSubmit={onSubmit} className="space-y-4 bg-sheet p-5">
+    <form ref={form} id="new-project" onSubmit={onSubmit} className="scroll-mt-20 space-y-4 bg-sheet p-5">
       <h2 className="text-xl">Create a project</h2>
       <p className="text-ink-soft">The project gets its own copy of the default roles, board and AI preset.</p>
       <Field label="Organization">

@@ -61,7 +61,7 @@ export function SessionProvider({ children, fallback }: { children: ReactNode; f
   return <SessionContext.Provider value={{ user, users, api, actAs, refreshUsers }}>{children}</SessionContext.Provider>;
 }
 
-/** Where a person starts in a project, given what their role is for. */
+/** The view a person lands on after switching to them inside a project, given what their role is for. */
 export function projectHome({ projectId, roleKey, isProjectAdmin, permissions }: ProjectMembership): string {
   const view = isProjectAdmin || permissions.includes("plan:edit")
     ? "gantt"
@@ -69,5 +69,3 @@ export function projectHome({ projectId, roleKey, isProjectAdmin, permissions }:
   return `/projects/${projectId}/${view}`;
 }
 
-export const homeOf = (user: CurrentUser): string =>
-  user.isSystemAdmin ? "/sysadmin" : user.memberships[0] ? projectHome(user.memberships[0]) : "/";

@@ -1,9 +1,9 @@
 "use client";
 import type { CurrentUser } from "@hybrid-pm/shared";
-import { ArrowLeft, ArrowRight, HelpCircle, Lightbulb, Maximize2, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Lightbulb, Maximize2, X } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { homeOf, useSession } from "@/lib/session";
+import { useSession } from "@/lib/session";
 import { Button, Dialog } from "../ui";
 import { getTourSteps } from "./tourSteps";
 
@@ -11,8 +11,8 @@ const COMPLETED_KEY = "hybrid_pm_tour_completed";
 /** Closing the guide without finishing it keeps it closed for the rest of the browser session. */
 const SHOWN_KEY = "hybrid_pm_tour_shown";
 
-/** The "Interactive Guide" button, the guide itself, and the bar that stays while you try a screen. */
-export function InteractiveTour() {
+/** The guide itself, and the bar that stays while you try a screen. It opens whenever `requests` goes up. */
+export function InteractiveTour({ requests }: { requests: number }) {
   const { user, users, actAs } = useSession();
   const pathname = usePathname();
   const router = useRouter();
@@ -24,7 +24,7 @@ export function InteractiveTour() {
     user.memberships[0]?.projectId ??
     users.find((u) => u.memberships[0])?.memberships[0]?.projectId ??
     null;
-  const steps = getTourSteps({ homeRoute: homeOf(user), projectId });
+  const steps = getTourSteps({ homeRoute: "/", projectId });
   const step = steps[index] ?? steps[0]!;
   const isLast = index === steps.length - 1;
 
@@ -33,6 +33,12 @@ export function InteractiveTour() {
     sessionStorage.setItem(SHOWN_KEY, "true");
     setMode("open");
   }, []);
+
+  useEffect(() => {
+    if (requests === 0) return;
+    setIndex(0);
+    setMode("open");
+  }, [requests]);
 
   const move = useCallback((by: number) => setIndex((i) => Math.min(Math.max(i + by, 0), 5)), []);
   const close = useCallback(() => setMode("closed"), []);
@@ -73,14 +79,6 @@ export function InteractiveTour() {
 
   return (
     <>
-      <button
-        type="button"
-        onClick={() => { if (mode === "closed") setIndex(0); setMode("open"); }}
-        className="flex min-h-9 items-center gap-2 rounded-[3px] bg-white px-3 font-bold text-ink hover:bg-rail-pale focus-visible:outline-white"
-      >
-        <HelpCircle aria-hidden className="size-4" /> Interactive Guide
-      </button>
-
       {mode === "open" && (
         <Dialog
           title="Interactive Guide"
@@ -151,7 +149,7 @@ export function InteractiveTour() {
             if (event.key === "ArrowLeft") move(-1);
             if (event.key === "Escape") close();
           }}
-          className="fixed inset-x-3 bottom-3 z-40 mx-auto max-w-4xl border-2 border-ink bg-sheet px-3 py-2 text-ink sm:px-4"
+          className="fixed right-3 bottom-3 left-[calc(var(--sidebar)+0.75rem)] z-40 mx-auto max-w-4xl border-2 border-ink bg-sheet px-3 py-2 text-ink sm:px-4"
         >
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <p aria-live="polite" className="min-w-0 flex-1 basis-52"><b>Step {step.stepNumber} of {steps.length}:</b> {step.title}</p>

@@ -2,6 +2,7 @@
 import type { ImportSuccess } from "@hybrid-pm/shared";
 import Link from "next/link";
 import { Notice } from "@/components/ui";
+import { LinkedText } from "@/components/ui/EntityLink";
 import { readableDates } from "@/lib/format";
 import { useWorkspace } from "@/lib/workspace";
 
@@ -17,7 +18,7 @@ export function ImportSummary({ result }: { result: ImportSuccess }) {
       </Notice>
       {notes.length > 0 && (
         <Notice tone="amber" title="Worth checking">
-          <ul className="mt-1 max-h-48 list-disc space-y-1 overflow-y-auto pl-5">{notes.map((n) => <li key={n}>{readableDates(n)}</li>)}</ul>
+          <ul className="mt-1 max-h-48 list-disc space-y-1 overflow-y-auto pl-5">{notes.map((n) => <li key={n}><LinkedText text={readableDates(n)} /></li>)}</ul>
         </Notice>
       )}
     </div>

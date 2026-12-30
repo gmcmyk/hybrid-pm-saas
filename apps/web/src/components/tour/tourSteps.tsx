@@ -26,11 +26,11 @@ export function getTourSteps({ homeRoute, projectId }: { homeRoute: string; proj
       stepNumber: 1,
       title: "Pick a role and see its view",
       roleBadge: "Everyone",
-      plainEnglishSummary: "Each role opens on the screen it needs most, so nobody digs through someone else's tools. While the app is in development, you can try every role yourself.",
+      plainEnglishSummary: "The sidebar and the home screen fit each role, so nobody digs through someone else's tools. While the app is in development, you can try every role yourself.",
       bullets: [
-        "Find the yellow bar at the top of the screen.",
-        "Choose a role, or pick a person by name on the right.",
-        "Watch the menu and the first screen change to fit.",
+        "Find the yellow switcher at the bottom of the sidebar.",
+        "Pick a person. Each one is listed with their role.",
+        "Watch the links and today's top tasks change to fit, then ask for something on the home screen.",
       ],
       proTip: "The server checks permissions on every request. A hidden button is a convenience, not the lock on the door.",
       targetRoute: homeRoute,
@@ -104,7 +104,7 @@ export function getTourSteps({ homeRoute, projectId }: { homeRoute: string; proj
       stepNumber: 6,
       title: "Start the day on what matters",
       roleBadge: "Developers & Team",
-      plainEnglishSummary: "My work ranks your tasks each morning and shows which ones hold up a payment or the critical path. Moving a card is the only status report you need to give.",
+      plainEnglishSummary: "My Daily Triage ranks your tasks each morning and shows which ones hold up a payment or the critical path. Moving a card is the only status report you need to give.",
       bullets: [
         "Read your morning focus and start with number 1.",
         "Copy the standup draft into your team chat.",
@@ -151,7 +151,7 @@ function Person({ x, y, className = "fill-rail" }: { x: number; y: number; class
 function RolesPicture() {
   const views = [["System Admin", "Organizations"], ["Project Admin", "Timeline and settings"], ["Product Owner", "Release trains"], ["Developer", "My work"]] as const;
   return (
-    <Picture label="The yellow role bar at the top of the app. Choosing a role opens the view made for it.">
+    <Picture label="The yellow role switcher in the sidebar. Each role has a view made for it.">
       <rect x={20} y={20} width={400} height={36} className="fill-plate" />
       <T x={32} y={43} bold>Act as</T>
       <rect x={88} y={25} width={84} height={26} rx={3} className="fill-ink" />

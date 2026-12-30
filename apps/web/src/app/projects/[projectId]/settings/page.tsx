@@ -3,6 +3,7 @@ import {
   type AiCapability, type ModelTier, type ProjectAiConfig, type ProjectPermission, type ProjectSettings,
 } from "@hybrid-pm/shared";
 import { ArrowDown, ArrowUp, Trash2 } from "lucide-react";
+import { useSearchParams } from "next/navigation";
 import { type FormEvent, useCallback, useState } from "react";
 import { Button, Field, Loading, Notice, PageHeader } from "@/components/ui";
 import { CAPABILITIES, PERMISSIONS, TIERS } from "@/lib/format";
@@ -16,7 +17,8 @@ export default function SettingsPage() {
   const { api } = useSession();
   const { workspace: { project, me }, reload: reloadWorkspace } = useWorkspace();
   const { data, error, reload } = useResource(useCallback(() => api.settings(project.id), [api, project.id]));
-  const [tab, setTab] = useState<(typeof TABS)[number][0]>("team");
+  const linkedTab = useSearchParams().get("tab");
+  const [tab, setTab] = useState<(typeof TABS)[number][0]>(TABS.find(([key]) => key === linkedTab)?.[0] ?? "team");
   const [saved, setSaved] = useState<string | null>(null);
   const onSaved = async (message: string) => {
     await Promise.all([reload(), reloadWorkspace()]);

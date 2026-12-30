@@ -10,6 +10,7 @@
   --color-ink: #14284b;
   --color-ink-soft: #4a5b75;
   --color-paper: #e9eef2;
+  --color-siding: #dbe3ea;
   --color-sheet: #ffffff;
   --color-line: #c3ced9;
   --color-rail: #2f6fae;
@@ -32,7 +33,8 @@
   }
   /* Keeps the end of the page clear of the guide's floating bar. */
   body:has([data-tour-bar]) {
-    padding-bottom: 8rem;
+    --tour: 6rem;
+    padding-bottom: var(--tour);
   }
   h1, h2, h3 {
     line-height: 1.15;

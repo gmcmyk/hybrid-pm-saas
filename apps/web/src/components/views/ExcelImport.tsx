@@ -3,6 +3,7 @@ import type { ImportResult, ImportRowError, RepairPatch } from "@hybrid-pm/share
 import { Download, FileSpreadsheet, Sparkles } from "lucide-react";
 import { useRef, useState } from "react";
 import { Button, Notice } from "@/components/ui";
+import { EntityLink, LinkedText } from "@/components/ui/EntityLink";
 import { EXCEL_TEMPLATE_URL } from "@/lib/apiClient";
 import { useAction } from "@/lib/hooks";
 import { useSession } from "@/lib/session";
@@ -58,18 +59,23 @@ export function ExcelImport() {
       <div className="mt-5 space-y-4 empty:hidden">
         {wrongType && <Notice tone="signal" title="That is not an .xlsx file">Save the workbook as .xlsx, then try again.</Notice>}
         {upload.error && <Notice tone="signal" title="The file was not imported">{upload.error}</Notice>}
-        {result?.ok && <ImportSummary result={result} />}
-        {result && !result.ok && result.reason === "dependency_cycle" && (
-          <Notice tone="signal" title="Some rows wait for each other in a circle">
-            {result.cyclePath.join(" blocks ")}. Remove one of these links in Excel, then import the file again.
-          </Notice>
-        )}
-        {result && !result.ok && result.reason === "validation" && (
-          <RepairTable key={JSON.stringify(result.errors)} failure={result} onResult={finish} />
-        )}
+        {result && <ImportOutcome result={result} onResult={finish} />}
       </div>
     </section>
   );
+}
+
+/** What came of an import: a summary, or the problems with AI help to repair them. */
+export function ImportOutcome({ result, onResult }: { result: ImportResult; onResult: (result: ImportResult) => Promise<void> }) {
+  if (result.ok) return <ImportSummary result={result} />;
+  if (result.reason === "dependency_cycle") {
+    return (
+      <Notice tone="signal" title="Some rows wait for each other in a circle">
+        {result.cyclePath.map((code, i) => <span key={i}>{i > 0 && " blocks "}<EntityLink newTab code={code} /></span>)}. Remove one of these links in Excel, then import the file again.
+      </Notice>
+    );
+  }
+  return <RepairTable key={JSON.stringify(result.errors)} failure={result} onResult={onResult} />;
 }
 
 type ValidationFailure = Extract<ImportResult, { reason: "validation" }>;
@@ -132,7 +138,7 @@ function RepairTable({ failure, onResult }: { failure: ValidationFailure; onResu
               return (
                 <tr key={`${key}-${i}`}>
                   <td><b>{e.sheet}</b><br />{e.rowNumber !== null && `Row ${e.rowNumber}`}{e.field && `, ${e.field}`}</td>
-                  <td>{e.message}</td>
+                  <td><LinkedText newTab text={e.message} /></td>
                   {rawSheets && (
                     <>
                       <td className="break-words">{e.field && currentValue(e)}</td>
