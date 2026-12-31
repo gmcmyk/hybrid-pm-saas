@@ -58,7 +58,7 @@ const TOOLS: Record<string, Tool> = {
     z.strictObject({ project }), true, async (userId, args) => describeBoard(await loadWorkspace(userId, args.project)),
   ),
   get_work_item: tool(
-    "Read one work item in full, with its description, its Definition of Done checklist, and what it blocks or waits for.",
+    "Read one work item in full, with its description, its extra fields, its Definition of Done checklist, and what it blocks or waits for.",
     z.strictObject({ project, code: z.string().trim().min(1) }), true, async (userId, args) => {
       const { workItems, links, members } = await loadWorkspace(userId, args.project);
       const item = workItems.find((w) => w.code === args.code);
@@ -81,7 +81,7 @@ const TOOLS: Record<string, Tool> = {
     },
   ),
   update_work_item: tool(
-    "Change a work item, or move it to another column by giving its status. Only the given fields change; null clears one. Before finishing an item, read its checklist: tell the user about any warnings.",
+    "Change a work item, or move it to another column by giving its status. Only the given fields change; null clears one. get_board lists the extra fields of each type. Before finishing an item, read its checklist: tell the user about any warnings.",
     z.strictObject({ project, code: z.string().trim().min(1), changes: WorkItemChangesSchema }), false, async (userId, args) => {
       const { projectId } = await findProject(userId, args.project);
       const scope = await requireProjectPermission({ actingUserId: userId, projectId }, "project:view");

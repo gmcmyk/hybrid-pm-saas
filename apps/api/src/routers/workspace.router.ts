@@ -1,8 +1,9 @@
-import { ChecklistChangeSchema, KanbanConfigSchema, type MoveResult, ProjectChangesSchema, ProjectDodPolicySchema, ProjectPermissionSchema } from "@hybrid-pm/shared";
+import { ChecklistChangeSchema, CustomFieldsByTypeSchema, KanbanConfigSchema, type MoveResult, ProjectChangesSchema, ProjectDodPolicySchema, ProjectPermissionSchema } from "@hybrid-pm/shared";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { parseInput } from "../errors.js";
 import { getCurrentUser } from "../services/currentUser.js";
+import { updateCustomFields } from "../services/cardFields.js";
 import { changeChecklist, updateDodPolicy } from "../services/definitionOfDone.js";
 import { applyProjectChanges } from "../services/projectChanges.js";
 import {
@@ -91,6 +92,11 @@ export async function workspaceRouter(
 
   app.patch("/api/projects/:projectId/governance/dod-policy", async (request, reply) => {
     await updateDodPolicy({ ...actionOf(request), dodPolicy: parseInput(ProjectDodPolicySchema, request.body) });
+    return reply.status(204).send();
+  });
+
+  app.patch("/api/projects/:projectId/governance/custom-fields", async (request, reply) => {
+    await updateCustomFields({ ...actionOf(request), customFieldsByType: parseInput(CustomFieldsByTypeSchema, request.body) });
     return reply.status(204).send();
   });
 

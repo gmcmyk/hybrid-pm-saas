@@ -5,9 +5,11 @@ import {
   cardChecklist,
   deriveDatesFromWaterfall,
   dodPolicyOf,
+  fieldsOf,
   moveAction,
   ProjectAiConfigSchema,
   type ProjectSettings,
+  visibleFieldValues,
   type Workspace,
 } from "@hybrid-pm/shared";
 import { ServiceError } from "../errors.js";
@@ -105,6 +107,7 @@ export async function getWorkspace(access: ProjectAccess): Promise<Workspace> {
         businessValue: i.businessValue, storyPoints: i.storyPoints,
         derivedStartDate: i.derivedStartDate, derivedDueDate: i.derivedDueDate,
         milestoneImpact: i.status === done ? [] : findImpact(i.id, plan).badges,
+        fields: visibleFieldValues(fieldsOf(project.workflowConfigJson, i.type), i.cardFieldsJson),
         checklist: cardChecklist(dodPolicy, i.type, i.dodChecklistJson).map(({ completedByUserId, ...item }) => ({
           ...item, completedBy: nameByUser.get(completedByUserId ?? "") ?? null,
         })),
@@ -161,7 +164,7 @@ export async function updateWorkItemStatus(access: ProjectAccess, workItemId: st
     if (!item) throw new ServiceError(404, "work_item_not_found", "Work item not found in this project");
     requireTicketActions(access, item.type, moveAction(status, project.workflowConfigJson.columns));
     const warnings = checkDod(access, project.workflowConfigJson, {
-      code: item.externalCode, type: item.type, checklist: item.dodChecklistJson, from: item.status, to: status,
+      code: item.externalCode, type: item.type, checklist: item.dodChecklistJson, fields: item.cardFieldsJson, from: item.status, to: status,
     });
     await tx.update(workItems).set({ status }).where(thisItem);
     return warnings;

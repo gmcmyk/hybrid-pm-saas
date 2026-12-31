@@ -256,6 +256,49 @@ describe("the Definition of Done", () => {
   });
 });
 
+describe("card fields", () => {
+  const save = (role: string, fields: object) => call("PATCH", `/api/projects/${projectId}/governance/custom-fields`, as(role).id, fields);
+  const set = (role: string, code: string, changes: object) =>
+    call<{ warnings: string[]; message: string }>("POST", `/api/projects/${projectId}/changes`, as(role).id, { changes: [{ action: "update_card", code, changes }] });
+  const find = async (code: string) => (await workspace()).workItems.find((w) => w.code === code)!;
+  const define = (key: string, type: string, more: object = {}) => ({ key, label: key, type, options: [], required: false, showOnBoard: false, ...more });
+
+  it("holds built-in and own fields, which never touch the schedule or stop anyone", async () => {
+    const before = await find("BUG-1");
+    expect(before.fields).toEqual({});
+    expect((await set("product_owner", "BUG-1", { fields: { severity: "high", steps_to_reproduce: "Tap twice" } })).status).toBe(200);
+    expect((await set("developer", "BUG-1", { fields: { severity: "Low" } })).status).toBe(403);
+    expect(await set("product_owner", "BUG-1", { fields: { severity: "Huge" } })).toMatchObject({ status: 400, body: { message: expect.stringContaining("one of: Critical") } });
+    expect(await set("product_owner", "BUG-1", { fields: { estimated_hours: 3 } })).toMatchObject({ status: 400, body: { message: expect.stringContaining("severity") } });
+
+    const own = { bug: [define("promised_on", "date"), define("customer", "text", { required: true, showOnBoard: true })] };
+    expect((await save("product_owner", own)).status).toBe(403);
+    expect((await save("project_admin", { bug: [define("severity", "text")] })).status).toBe(400);
+    expect((await save("project_admin", { bug: [define("region", "select")] })).status).toBe(400);
+    expect((await save("project_admin", own)).status).toBe(204);
+    expect((await workspace()).project.workflow).toMatchObject({ customFieldsByType: own, dodPolicy: { enforcementMode: "warning_only" } });
+
+    expect((await set("product_owner", "BUG-1", { fields: { promised_on: "2031-05-05", steps_to_reproduce: null } })).status).toBe(200);
+    const after = await find("BUG-1");
+    expect(after.fields).toEqual({ severity: "High", promised_on: "2031-05-05" });
+    expect([after.derivedStartDate, after.derivedDueDate]).toEqual([before.derivedStartDate, before.derivedDueDate]);
+
+    // An empty required field is only ever a warning.
+    const last = (await workspace()).project.workflow.columns.at(-1)!.key;
+    expect((await set("product_owner", "BUG-1", { status: last })).body.warnings).toContainEqual(expect.stringContaining("without these required fields: customer"));
+    await set("product_owner", "BUG-1", { status: before.status });
+
+    // Another type hides the values, and changing back shows them again.
+    await set("product_owner", "BUG-1", { type: "task", fields: { estimated_hours: 4 } });
+    expect((await find("BUG-1")).fields).toEqual({ estimated_hours: 4 });
+    await set("product_owner", "BUG-1", { type: "bug" });
+    expect((await find("BUG-1")).fields).toEqual({ severity: "High", promised_on: "2031-05-05" });
+    await set("product_owner", "BUG-1", { fields: { severity: null, promised_on: null } });
+    expect((await save("project_admin", {})).status).toBe(204);
+    expect(await find("BUG-1")).toEqual(before);
+  });
+});
+
 describe("settings", () => {
   it("lets only the Project Admin read and change them", async () => {
     const base = `/api/projects/${projectId}`;

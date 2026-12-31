@@ -1,6 +1,7 @@
 import { and, db, eq, projectRoles, projects, type Transaction, workItems } from "@hybrid-pm/db";
 import {
-  canSignOff, cardChecklist, type ChecklistChange, type DodItem, dodPolicyOf, findDodProblem, type ProjectDodPolicy, signOffRolesIn,
+  canSignOff, cardChecklist, type CardFieldValues, type ChecklistChange, type DodItem, dodPolicyOf, fieldsOf, findDodProblem, missingRequiredFields,
+  moveAction, type ProjectDodPolicy, signOffRolesIn,
   type WorkflowConfig, type WorkItemType,
 } from "@hybrid-pm/shared";
 import { randomUUID } from "node:crypto";
@@ -11,20 +12,25 @@ const MAX_OWN_ITEMS = 50;
 
 /**
  * The one check of a move against the Definition of Done, whoever asks for it. Returns what to warn
- * about. In strict mode it refuses instead, except to a Project Admin in person.
+ * about. In strict mode it refuses instead, except to a Project Admin in person. Empty required fields
+ * only ever give a warning.
  */
 export function checkDod(
-  access: ProjectAccess, workflow: WorkflowConfig, card: { code: string; type: WorkItemType; checklist: DodItem[]; from: string | null; to: string },
+  access: ProjectAccess, workflow: WorkflowConfig, card: { code: string; type: WorkItemType; checklist: DodItem[]; fields: CardFieldValues; from: string | null; to: string },
 ): string[] {
   const policy = dodPolicyOf(workflow);
   if (policy.enforcementMode === "disabled") return [];
   const problem = findDodProblem(cardChecklist(policy, card.type, card.checklist), card.from, card.to, workflow.columns);
-  if (!problem) return [];
+  const finishes = card.from !== card.to && moveAction(card.to, workflow.columns) === "close";
+  const empty = finishes ? missingRequiredFields(fieldsOf(workflow, card.type), card.fields) : [];
   const column = workflow.columns.find((c) => c.key === card.to)?.name ?? card.to;
-  if (policy.enforcementMode === "strict" && !access.isProjectAdmin) {
+  if (problem && policy.enforcementMode === "strict" && !access.isProjectAdmin) {
     throw new ServiceError(409, "definition_of_done", `${card.code} cannot move to ${column}: ${problem}. A Project Admin can still move it in the app`);
   }
-  return [`${card.code} moved to ${column}, but ${problem}`];
+  return [
+    ...(problem ? [`${card.code} moved to ${column}, but ${problem}`] : []),
+    ...(empty.length > 0 ? [`${card.code} moved to ${column} without these required fields: ${empty.join(", ")}`] : []),
+  ];
 }
 
 async function loadRoleNames(tx: Transaction, scope: ProjectScope): Promise<Map<string, string>> {

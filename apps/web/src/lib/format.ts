@@ -1,4 +1,4 @@
-import type { AiCapability, ModelTier, ProjectPermission, TicketAction, WorkItemType } from "@hybrid-pm/shared";
+import type { AiCapability, CardField, CardFieldValue, ModelTier, ProjectPermission, TicketAction, WorkItemType } from "@hybrid-pm/shared";
 
 const dayMonth = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 const fullDate = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
@@ -43,3 +43,9 @@ export const PERMISSIONS: Record<ProjectPermission, string> = {
   "project:configure": "Configure the project",
 };
 export const TICKET_ACTIONS: Record<TicketAction, string> = { create: "Create", edit: "Edit", change_status: "Move", verify_dod: "Verify", close: "Close" };
+
+export const FIELD_TYPES: Record<CardField["type"], string> = {
+  text: "Short text", long_text: "Long text", number: "Number", select: "List", date: "Date", boolean: "Yes or no", url: "Web link",
+};
+export const showFieldValue = (field: CardField, value: CardFieldValue): string =>
+  typeof value === "boolean" ? (value ? "Yes" : "No") : field.type === "date" ? longDate(String(value)) : String(value);

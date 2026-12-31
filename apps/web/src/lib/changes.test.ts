@@ -1,6 +1,6 @@
-import type { Workspace } from "@hybrid-pm/shared";
+import { fieldsOf, type Workspace } from "@hybrid-pm/shared";
 import { describe, expect, it } from "vitest";
-import { changedFields, describeChange, toForm, toHistory } from "./changes";
+import { changedCardFields, changedFields, describeChange, toForm, toHistory } from "./changes";
 import { columnColor } from "./format";
 import { pageAt } from "./paths";
 
@@ -23,6 +23,12 @@ describe("changedFields", () => {
   });
 });
 
+it("turns edited extra fields into typed values", () => {
+  const before = { estimated_hours: "4", remaining_hours: "2" };
+  expect(changedCardFields(fieldsOf({}, "task"), before, { estimated_hours: " 4 ", remaining_hours: "" })).toEqual({ remaining_hours: null });
+  expect(changedCardFields(fieldsOf({}, "task"), {}, { estimated_hours: "0" })).toEqual({ estimated_hours: 0 });
+});
+
 describe("describeChange", () => {
   it("shows what is replaced, in the words of the app", () => {
     expect(describeChange({ action: "update_card", code: "US-1", changes: { status: "done", story_points: 5, assignee_member_id: null } }, workspace)).toEqual({
@@ -31,6 +37,7 @@ describe("describeChange", () => {
     });
     expect(describeChange({ action: "add_card", card: { type: "bug", title: "Broken", sprint_code: "SPR-1" } }, workspace))
       .toEqual({ title: "Add a bug: Broken", details: [{ label: "Sprint", to: "SPR-1" }] });
+    expect(describeChange({ action: "add_card", card: { type: "bug", title: "Broken", fields: { severity: "High" } } }, workspace).details).toEqual([{ label: "Severity", to: "High" }]);
     expect(describeChange({ action: "schedule_sprints" }, workspace).title).toBe("Run every sprint one after another, starting 17 Jan");
   });
   it("tells the assistant what became of a proposal", () => {

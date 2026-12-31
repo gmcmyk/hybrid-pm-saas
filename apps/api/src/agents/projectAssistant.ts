@@ -1,5 +1,5 @@
 import {
-  type AgentMessage, type AssistantAnswer, findDates, type ProjectChange, ProjectChangeSchema, toIsoDate, type Workspace,
+  type AgentMessage, type AssistantAnswer, type CardFieldValue, fieldsOf, findDates, type ProjectChange, ProjectChangeSchema, toIsoDate, type WorkItemType, type Workspace,
 } from "@hybrid-pm/shared";
 import { z } from "zod";
 import { ServiceError } from "../errors.js";
@@ -35,6 +35,7 @@ const INSTRUCTIONS = `You are the assistant inside Hybrid PM, a project manageme
 
 Changes: only when the user asks for one, fill in changes. Nothing happens until the user approves them under your answer, so say what you propose and never that it is done. If it is unclear what they want, ask instead. mayChange lists what this user's role allows, for cards by type: create, edit, change_status to move one, and close to move it to the last column. Do not propose anything else, but say that a Project Admin can allow it.
 - update_card and add_card take the fields type, title, description, status (a column key), parent_code, sprint_code, release_train_code, waterfall_task_code, assignee (a member's name), story_points and business_value. Types: epic, function, user_story, spike, bug, task, subtask. A description is replaced as a whole. Its acceptance criteria follow the line "Acceptance criteria:", one per line starting with "- ".
+- Cards also take the extra fields of their type, listed in extraFieldsByType. Use the key as the field name. Give a date only if the user stated it.
 - update_sprint and add_sprint take name, capacity_points and release_train_code. A new sprint is dated after the last one, and gets the next number.
 - schedule_sprints dates every sprint one after another. It takes first_start_date, only if the user gave that date.
 - update_release_train takes name and customer_value_objective.
@@ -46,11 +47,18 @@ Changes: only when the user asks for one, fill in changes. Nothing happens until
 const CARD_NUMBERS = new Set(["story_points", "business_value"]);
 
 /** Turns the model's text fields into a typed change, or says what is wrong with them. */
-function readChange({ action, code, fields }: ModelChange, { members }: Workspace): ProjectChange | string {
+function readChange({ action, code, fields }: ModelChange, { members, project, workItems }: Workspace): ProjectChange | string {
   const values: Record<string, unknown> = {};
+  const extra: Record<string, CardFieldValue | null> = {};
+  const type = fields.find((f) => f.name === "type")?.value.trim() || (action === "add_card" ? "task" : workItems.find((w) => w.code === code)?.type);
+  const known = action.endsWith("_card") ? fieldsOf(project.workflow, type as WorkItemType) : [];
   for (const { name, value } of fields) {
     const text = value.trim();
-    if (text === "") {
+    const field = known.find((f) => f.key === name);
+    if (field) {
+      if (text !== "") extra[name] = field.type === "number" ? Number(text) : field.type === "boolean" ? /^(true|yes)$/i.test(text) : text;
+      else if (action === "update_card") extra[name] = null;
+    } else if (text === "") {
       if (!action.startsWith("add_")) values[name] = null;
     } else if (name === "assignee") {
       const found = members.filter((m) => m.status !== "blocked" && m.name.toLowerCase() === text.toLowerCase());
@@ -62,6 +70,7 @@ function readChange({ action, code, fields }: ModelChange, { members }: Workspac
       values.assignee_member_id = null;
     }
   }
+  if (Object.keys(extra).length > 0) values.fields = extra;
   const parsed = ProjectChangeSchema.safeParse(
     action === "add_card" ? { action, card: values }
     : action === "schedule_sprints" ? { action, ...values }
@@ -77,7 +86,7 @@ function describePage({ view, code }: Page, { workItems, links }: Workspace) {
   return {
     view, code,
     ...(item && {
-      type: item.type, title: item.title, description: item.description, businessValue: item.businessValue,
+      type: item.type, title: item.title, description: item.description, businessValue: item.businessValue, extraFields: item.fields,
       openChecklistItems: item.checklist.filter((i) => !i.completed).map((i) => (i.required ? i.label : `${i.label} (optional)`)),
       contains: workItems.filter((w) => w.parentCode === code).map((w) => w.code),
       links: links.filter((l) => l.sourceCode === code || l.targetCode === code)

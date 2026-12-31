@@ -1,4 +1,4 @@
-import type { DodItem, ProjectAiConfig, ProjectPermission, RoleTicketPermissions, WorkflowConfig } from "@hybrid-pm/shared";
+import type { CardFieldValues, DodItem, ProjectAiConfig, ProjectPermission, RoleTicketPermissions, WorkflowConfig } from "@hybrid-pm/shared";
 import { sql } from "drizzle-orm";
 import {
   type AnyPgColumn,
@@ -291,6 +291,8 @@ export const workItems = pgTable(
     storyPoints: numeric("story_points", { precision: 8, scale: 2, mode: "number" }),
     /** A column key from the project's workflow config. Text, because projects customize columns. */
     status: text("status").notNull().default("backlog"),
+    /** Extra fields of the card type, by key. Dates in here never reach the scheduling engine. */
+    cardFieldsJson: jsonb("card_fields_json").$type<CardFieldValues>().notNull().default({}),
     /** Ticks on the project's standard items, and the card's own items. */
     dodChecklistJson: jsonb("dod_checklist_json").$type<DodItem[]>().notNull().default([]),
     /** Written only by the scheduling engine. */

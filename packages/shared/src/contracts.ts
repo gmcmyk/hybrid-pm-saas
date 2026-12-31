@@ -4,6 +4,7 @@ import type { DependencyNodeType, DependencyRelationType } from "./engine/depend
 import type { WsjfInputs } from "./engine/planner.js";
 import type { ScheduleCollision } from "./engine/scheduler.js";
 import type {
+  CardFieldValues,
   DodItem,
   DodRule,
   ModelTier,
@@ -404,6 +405,8 @@ export interface Workspace {
     milestoneImpact: string[];
     /** The Definition of Done: the project's standard items, then the card's own. */
     checklist: ChecklistItem[];
+    /** Values of the extra fields of its type, by key. Empty ones are left out. */
+    fields: CardFieldValues;
   }[];
   /** Stored dependencies, plus the `delivers_for` links implied by parents, tasks and milestones. */
   links: WorkspaceLink[];

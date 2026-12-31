@@ -110,8 +110,35 @@ export const ChecklistChangeSchema = z.discriminatedUnion("action", [
 ]);
 export type ChecklistChange = z.infer<typeof ChecklistChangeSchema>;
 
-/** A board to copy into new projects, with its Definition of Done. */
-export const KanbanTemplateSchema = KanbanConfigSchema.extend({ dodPolicy: ProjectDodPolicySchema.optional() });
+const optionList = z.array(z.string().trim().min(1).max(100)).max(50)
+  .refine((options) => new Set(options.map((o) => o.toLowerCase())).size === options.length, "Options must be different");
+export const CardFieldSchema = z
+  .strictObject({
+    /** Names the value on cards. It stays the same when the field is renamed. */
+    key: z.string().regex(/^[a-z][a-z0-9_]{0,63}$/, "Use lower-case letters, digits and underscores"),
+    label: z.string().trim().min(1).max(100),
+    type: z.enum(["text", "long_text", "number", "select", "date", "boolean", "url"]),
+    /** Only for `select`. */
+    options: optionList,
+    /** Finishing a card without it gives a warning. It never stops anyone. */
+    required: z.boolean(),
+    showOnBoard: z.boolean(),
+  })
+  .refine((f) => f.type !== "select" || f.options.length > 0, "A list needs at least one option");
+export type CardField = z.infer<typeof CardFieldSchema>;
+
+export const CustomFieldsByTypeSchema = z.partialRecord(WorkItemTypeSchema, z.array(CardFieldSchema).max(30).refine(hasUniqueKeys, "Field keys must be unique"));
+export type CustomFieldsByType = z.infer<typeof CustomFieldsByTypeSchema>;
+
+export type CardFieldValue = string | number | boolean;
+/** Values by field key. */
+export type CardFieldValues = Record<string, CardFieldValue>;
+
+/** A board to copy into new projects, with its Definition of Done and card fields. */
+export const KanbanTemplateSchema = KanbanConfigSchema.extend({
+  dodPolicy: ProjectDodPolicySchema.optional(),
+  customFieldsByType: CustomFieldsByTypeSchema.optional(),
+});
 
 export const WorkflowConfigSchema = KanbanTemplateSchema.extend({ methodology: MethodologyConfigSchema });
 export type WorkflowConfig = z.infer<typeof WorkflowConfigSchema>;

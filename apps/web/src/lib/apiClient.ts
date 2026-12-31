@@ -1,6 +1,6 @@
 /** Typed access to every API endpoint. Requests go through the /api/backend rewrite. */
 import type {
-  AgentMessage, ApiError, ApprovedPatch, AssistantAnswer, ChecklistChange, CoachResponse, CurrentUser, DailyBriefing, DraftWorkbook,
+  AgentMessage, ApiError, ApprovedPatch, AssistantAnswer, ChecklistChange, CoachResponse, CurrentUser, CustomFieldsByType, DailyBriefing, DraftWorkbook,
   ImportResult, ImportRowError, KanbanConfig, ModelRegistryEntry, MoveResult, ProjectAiConfig, ProjectAiConfigPatch, ProjectChange,
   ProjectDodPolicy,
   ProjectPermission, ProjectSettings, RawSheets, ReleaseTrainPlan, RoleTicketPermissions, ReleaseTrainProposal, RepairSuggestions,
@@ -111,6 +111,7 @@ export function createApiClient(userId: string, onWarnings: (warnings: string[])
     saveTicketPermissions: (projectId: string, roles: { projectRoleId: string; ticketPermissions: RoleTicketPermissions }[]) =>
       write<void>("PATCH", `/projects/${projectId}/governance/ticket-permissions`, { roles }),
     saveDodPolicy: (projectId: string, policy: ProjectDodPolicy) => write<void>("PATCH", `/projects/${projectId}/governance/dod-policy`, policy),
+    saveCustomFields: (projectId: string, fields: CustomFieldsByType) => write<void>("PATCH", `/projects/${projectId}/governance/custom-fields`, fields),
     saveKanban: (projectId: string, config: KanbanConfig) => write<WorkflowConfig>("PATCH", `/projects/${projectId}/kanban`, config),
     saveDescription: (projectId: string, description: string) =>
       write<{ description: string | null }>("PATCH", `/projects/${projectId}/description`, { description }),

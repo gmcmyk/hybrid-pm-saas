@@ -8,7 +8,11 @@ const amount = z.number().nonnegative().max(999_999.99);
 const title = z.string().trim().min(1).max(500);
 const description = z.string().trim().max(20_000);
 
-/** There are no dates here: the engine derives them from the sprint or the waterfall task. */
+const fieldValue = z.union([z.string().max(20_000), z.number(), z.boolean()]);
+const fieldKey = z.string().max(64);
+const FIELDS = "Values of the extra fields of this card type, by key. A date is only for information, and only if the user stated it";
+
+/** There are no planning dates here: the engine derives them from the sprint or the waterfall task. */
 export const NewWorkItemSchema = z.strictObject({
   type: WorkItemTypeSchema.default("task"),
   title,
@@ -21,6 +25,7 @@ export const NewWorkItemSchema = z.strictObject({
   assignee_email: z.email().optional().describe("Email of a project member"),
   business_value: amount.optional(),
   story_points: amount.optional(),
+  fields: z.record(fieldKey, fieldValue).optional().describe(FIELDS),
 });
 export type NewWorkItem = z.infer<typeof NewWorkItemSchema>;
 
@@ -37,6 +42,7 @@ export const WorkItemChangesSchema = z.strictObject({
   assignee_email: z.email().nullable().optional(),
   business_value: amount.nullable().optional(),
   story_points: amount.nullable().optional(),
+  fields: z.record(fieldKey, fieldValue.nullable()).optional().describe(`${FIELDS}. Only the given ones change`),
 });
 export type WorkItemChanges = z.infer<typeof WorkItemChangesSchema>;
 

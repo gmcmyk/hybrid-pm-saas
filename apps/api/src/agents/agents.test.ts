@@ -423,7 +423,7 @@ describe("changes the assistant proposes", () => {
     llm.answers.push(edit(field("sprint_code", "SPR-9")), {
       answer: "I propose this.",
       changes: [
-        { action: "update_card", code: "US-2", fields: [field("story_points", "5"), field("assignee", "Petra Manager"), field("description", "")] },
+        { action: "update_card", code: "US-2", fields: [field("story_points", "5"), field("type", "task"), field("remaining_hours", "6"), field("assignee", "Petra Manager"), field("description", "")] },
         { action: "add_sprint", code: "", fields: [field("name", "Extra")] },
         { action: "update_card", code: "US-1", fields: [field("sprint_code", "SPR-2")] },
       ],
@@ -431,11 +431,12 @@ describe("changes the assistant proposes", () => {
     const good = await ask(adminUserId, "Make this 5 points, give it to Petra Manager and add a sprint for US-1");
     expect(good.statusCode).toBe(200);
     expect(good.json().changes).toEqual([
-      { action: "update_card", code: "US-2", changes: { story_points: 5, assignee_member_id: expect.any(String), description: null } },
+      { action: "update_card", code: "US-2", changes: { story_points: 5, type: "task", fields: { remaining_hours: 6 }, assignee_member_id: expect.any(String), description: null } },
       { action: "add_sprint", changes: { name: "Extra" } },
       { action: "update_card", code: "US-1", changes: { sprint_code: "SPR-2" } },
     ]);
     expect(llm.calls[0]!.prompt).toContain("US-1 blocks US-2");
+    expect(llm.calls[0]!.prompt).toContain("severity: Severity, one of Critical");
     expect(llm.calls[1]!.prompt).toContain("no sprint SPR-9");
     expect(await items()).toEqual(before);
 

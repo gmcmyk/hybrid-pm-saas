@@ -9,6 +9,7 @@ import { useAction } from "@/lib/hooks";
 import { useSession } from "@/lib/session";
 import { useWorkspace } from "@/lib/workspace";
 import { EditCardButton } from "./CardEditor";
+import { BoardFields } from "./CardFields";
 import { canMoveCard, StatusOptions } from "./StatusSelect";
 
 type WorkItem = Workspace["workItems"][number];
@@ -105,6 +106,7 @@ function Card({ item, assignee, canMove, onMove }: {
     >
       <h4 className="leading-snug font-medium"><EntityLink type="issue" id={item.code} className="">{item.title}</EntityLink></h4>
       <p className="mt-1 text-[13px] text-ink-soft"><TypeMark type={item.type} /> <EntityLink type="issue" id={item.code} className="" />, {facts.filter(Boolean).join(", ")}</p>
+      <BoardFields card={item} />
       <div className="mt-1.5 flex flex-wrap items-center gap-x-1 gap-y-1.5">
           {canMove && (
             <select aria-label={`Move ${item.code}`} value={item.status} onChange={(e) => onMove(e.target.value)} className="-ml-1 h-7 min-w-0 rounded-md bg-transparent text-[13px] text-ink-soft hover:bg-hover">

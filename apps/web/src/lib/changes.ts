@@ -1,6 +1,6 @@
 /** Card edits and proposed changes, in words. Pure. */
-import type { AgentMessage, CardChanges, ProjectChange, Workspace } from "@hybrid-pm/shared";
-import { ITEM_TYPES, points, readableDates, shortDate } from "./format";
+import { type AgentMessage, type CardChanges, type CardField, type CardFieldValue, fieldsOf, type ProjectChange, type Workspace } from "@hybrid-pm/shared";
+import { ITEM_TYPES, points, readableDates, shortDate, showFieldValue } from "./format";
 import type { Turn } from "./thread";
 
 type Card = Workspace["workItems"][number];
@@ -36,6 +36,15 @@ export function changedFields(before: CardForm, after: CardForm): CardChanges {
   };
 }
 
+/** The extra fields that were edited, as typed values. Null clears one. */
+export function changedCardFields(fields: readonly CardField[], before: Record<string, string>, after: Record<string, string>): Record<string, CardFieldValue | null> {
+  return Object.fromEntries(fields.flatMap(({ key, type }) => {
+    const value = (after[key] ?? "").trim();
+    if (value === (before[key] ?? "").trim()) return [];
+    return [[key, value === "" ? null : type === "number" ? Number(value) : type === "boolean" ? value === "true" : value]];
+  }));
+}
+
 export interface ChangeSummary {
   title: string;
   /** `from` is left out when nothing is replaced. */
@@ -55,6 +64,12 @@ export function describeChange(change: ProjectChange, workspace: Workspace): Cha
       const field = known[key];
       return !field || value === undefined ? [] : [{ label: field[0], ...(!isNew && { from: field[1](field[2]) }), to: field[1](value) }];
     });
+  const extraRows = (values: CardChanges["fields"], kind: Card["type"] | undefined, now?: Card) =>
+    kind === undefined ? [] : fieldsOf(project.workflow, kind).flatMap((f) => {
+      const show = (value: CardFieldValue | null | undefined) => (value === null || value === undefined ? "none" : showFieldValue(f, value));
+      const value = values?.[f.key];
+      return value === undefined ? [] : [{ label: f.label, ...(now && { from: show(now.fields[f.key]) }), to: show(value) }];
+    });
   const cardRows = (fields: object, now?: Card) => rows(fields, {
     title: ["Title", text, now?.title], type: ["Type", type, now?.type], description: ["Description", text, now?.description], status: ["Column", column, now?.status],
     assignee_member_id: ["Assigned to", member, now?.assigneeMemberId], story_points: ["Size", size, now?.storyPoints], business_value: ["Business value", text, now?.businessValue],
@@ -67,11 +82,11 @@ export function describeChange(change: ProjectChange, workspace: Workspace): Cha
   switch (change.action) {
     case "update_card": {
       const card = workItems.find((c) => c.code === change.code);
-      return { title: `Change ${change.code}${card ? ` ${card.title}` : ""}`, details: cardRows(change.changes, card) };
+      return { title: `Change ${change.code}${card ? ` ${card.title}` : ""}`, details: [...cardRows(change.changes, card), ...extraRows(change.changes.fields, change.changes.type ?? card?.type, card)] };
     }
     case "add_card": {
       const { title, type: kind, ...rest } = change.card;
-      return { title: `Add a ${ITEM_TYPES[kind].toLowerCase()}: ${title}`, details: cardRows(rest) };
+      return { title: `Add a ${ITEM_TYPES[kind].toLowerCase()}: ${title}`, details: [...cardRows(rest), ...extraRows(rest.fields, kind)] };
     }
     case "update_sprint": return { title: `Change ${change.code}`, details: sprintRows(change.changes, sprints.find((s) => s.code === change.code)) };
     case "add_sprint": return { title: "Add a sprint after the last one", details: sprintRows(change.changes) };

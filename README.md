@@ -67,7 +67,7 @@ The database credentials in `.env.example` and `docker-compose.yml` are for loca
 | `POST /api/projects/:projectId/changes` | The ticket grid for cards, `backlog:edit` or `plan:edit` for sprints and release trains |
 | `GET /api/projects/:projectId/settings` | Project Admin |
 | `PUT /api/projects/:projectId/members`, `POST .../members/:memberId/block` | Project Admin |
-| `PATCH /api/projects/:projectId/roles/:roleId`, `.../description`, `.../governance/ticket-permissions`, `.../governance/dod-policy`, `.../kanban`, `.../sprint-cadence`, `.../ai-config` | Project Admin |
+| `PATCH /api/projects/:projectId/roles/:roleId`, `.../description`, `.../governance/ticket-permissions`, `.../governance/dod-policy`, `.../governance/custom-fields`, `.../kanban`, `.../sprint-cadence`, `.../ai-config` | Project Admin |
 | `POST /api/projects/:projectId/agents/assistant/ask` | Any role with `project:view` |
 | `POST /api/projects/:projectId/agents/coach/step` | Project Admin, or a role with `plan:edit` |
 | `POST /api/projects/:projectId/agents/coach/commit` | Project Admin, or a role with `plan:edit` |

@@ -1,10 +1,14 @@
-import type { Workspace } from "@hybrid-pm/shared";
+import { describeField, fieldsOf, type Workspace, WorkItemTypeSchema } from "@hybrid-pm/shared";
 
 /** A project as compact data for a model: the board by column, and the plan its items refer to. */
 export function describeBoard({ project, members, workItems, sprints, releaseTrains, tasks, milestones, scheduleWarnings }: Workspace) {
   const names = new Map(members.map((m) => [m.id, m.name]));
   return {
     project: { code: project.code, name: project.name, description: project.description },
+    extraFieldsByType: Object.fromEntries(WorkItemTypeSchema.options.flatMap((type) => {
+      const fields = fieldsOf(project.workflow, type);
+      return fields.length > 0 ? [[type, fields.map(describeField)]] : [];
+    })),
     columns: project.workflow.columns.map((column) => ({
       ...column,
       items: workItems.filter((w) => w.status === column.key).map((w) => ({

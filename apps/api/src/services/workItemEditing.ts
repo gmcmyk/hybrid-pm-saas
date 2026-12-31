@@ -3,6 +3,7 @@ import {
 } from "@hybrid-pm/db";
 import { detectDependencyCycles, moveAction, type NewWorkItem, type WorkItemChanges, type WorkItemType } from "@hybrid-pm/shared";
 import { ServiceError } from "../errors.js";
+import { withFieldChanges } from "./cardFields.js";
 import { checkDod } from "./definitionOfDone.js";
 import { loadAssignableMembers } from "./excelIngestion.js";
 import { type ProjectAccess, type ProjectScope, requireTicketActions } from "./projectGovernance.js";
@@ -120,10 +121,11 @@ export function createWorkItems(scope: ProjectAccess, items: (NewWorkItem & Assi
       const externalCode = nextCode(item.type, lookup.usedCodes);
       lookup.usedCodes.add(externalCode);
       const columns = toColumns(item, lookup);
+      const cardFieldsJson = withFieldChanges(lookup.workflow, item.type, {}, item.fields ?? {});
       if (item.status !== undefined) {
-        warnings.push(...checkDod(scope, lookup.workflow, { code: externalCode, type: item.type, checklist: [], from: null, to: item.status }));
+        warnings.push(...checkDod(scope, lookup.workflow, { code: externalCode, type: item.type, checklist: [], fields: cardFieldsJson, from: null, to: item.status }));
       }
-      return { status: lookup.columns[0], ...columns, organizationId, projectId, externalCode, type: item.type, title: item.title };
+      return { status: lookup.columns[0], ...columns, cardFieldsJson, organizationId, projectId, externalCode, type: item.type, title: item.title };
     });
     await tx.insert(workItems).values(rows);
     return { codes: rows.map((r) => r.externalCode), warnings };
@@ -139,9 +141,12 @@ export function updateWorkItem(scope: ProjectAccess, itemCode: string, changes: 
     if (status === undefined || Object.keys(content).length > 0) requireTicketActions(scope, item.type, "edit");
     // Otherwise a role could make an epic out of a task.
     if (changes.type !== undefined && changes.type !== item.type) requireTicketActions(scope, changes.type, "create");
+    const type = changes.type ?? item.type;
+    const cardFieldsJson = withFieldChanges(lookup.workflow, type, item.cardFieldsJson, changes.fields ?? {});
     const { releaseTrainId, ...rest } = toColumns(changes, lookup);
     const setsTrain = changes.release_train_code !== undefined || (releaseTrainId && !item.releaseTrainId);
-    const columns = { ...rest, ...(setsTrain && { releaseTrainId: releaseTrainId ?? null }) };
+    const setsFields = Object.keys(changes.fields ?? {}).length > 0;
+    const columns = { ...rest, ...(setsFields && { cardFieldsJson }), ...(setsTrain && { releaseTrainId: releaseTrainId ?? null }) };
     if (Object.keys(columns).length === 0) throw new ServiceError(400, "nothing_to_change", "Give at least one field to change");
     if (columns.parentId) {
       const parents = lookup.items.map((i) => (i.id === item.id ? { ...i, parentId: columns.parentId } : i));
@@ -153,7 +158,7 @@ export function updateWorkItem(scope: ProjectAccess, itemCode: string, changes: 
       }
     }
     const warnings = status === undefined ? [] : checkDod(scope, lookup.workflow, {
-      code: itemCode, type: changes.type ?? item.type, checklist: item.dodChecklistJson, from: item.status, to: status,
+      code: itemCode, type, checklist: item.dodChecklistJson, fields: cardFieldsJson, from: item.status, to: status,
     });
     await tx
       .update(workItems)

@@ -1,13 +1,14 @@
 "use client";
-import { canMutateTicket, type Workspace, type WorkItemType } from "@hybrid-pm/shared";
+import { canMutateTicket, fieldsOf, type Workspace, type WorkItemType } from "@hybrid-pm/shared";
 import { Pencil } from "lucide-react";
 import { type FormEvent, type ReactNode, useId, useState } from "react";
 import { Button, Dialog, Field, Notice } from "@/components/ui";
-import { type CardForm, changedFields, toForm } from "@/lib/changes";
+import { type CardForm, changedCardFields, changedFields, toForm } from "@/lib/changes";
 import { ITEM_TYPES, longDate } from "@/lib/format";
 import { useAction } from "@/lib/hooks";
 import { useSession } from "@/lib/session";
 import { useWorkspace } from "@/lib/workspace";
+import { CardFieldInput } from "./CardFields";
 import { canMoveCard, StatusOptions } from "./StatusSelect";
 
 type Card = Workspace["workItems"][number];
@@ -38,7 +39,11 @@ function CardEditor({ card, onClose }: { card: Card; onClose: () => void }) {
   // What the card was when the editor opened, so a refresh does not count as an edit.
   const [before] = useState(() => toForm(card));
   const [form, setForm] = useState(before);
-  const changes = changedFields(before, form);
+  const [fieldsBefore] = useState(() => Object.fromEntries(Object.entries(card.fields).map(([key, value]) => [key, String(value)])));
+  const [fieldForm, setFieldForm] = useState<Record<string, string>>(fieldsBefore);
+  const extra = fieldsOf(project.workflow, form.type);
+  const fields = changedCardFields(extra, fieldsBefore, fieldForm);
+  const changes = { ...changedFields(before, form), ...(Object.keys(fields).length > 0 && { fields }) };
   const isChanged = Object.keys(changes).length > 0;
   const bind = (key: keyof CardForm) => ({
     value: form[key], disabled: busy, className: "control",
@@ -80,6 +85,12 @@ function CardEditor({ card, onClose }: { card: Card; onClose: () => void }) {
           <Field label="Business value"><input type="number" min={0} step="any" {...bind("businessValue")} /></Field>
           {tasks.length > 0 && <Field label="Waterfall task"><select {...bind("waterfallTask")}><option value="">None</option>{named(tasks)}</select></Field>}
         </>)}
+        {extra.length > 0 && (
+          <fieldset className="border-t border-line pt-4">
+            <legend className="sr-only">Details of this {ITEM_TYPES[form.type].toLowerCase()}</legend>
+            {pair(extra.map((f) => <CardFieldInput key={f.key} field={f} value={fieldForm[f.key] ?? ""} disabled={busy} onChange={(value) => setFieldForm((old) => ({ ...old, [f.key]: value }))} />))}
+          </fieldset>
+        )}
         <Field label="Part of">
           <select {...bind("parent")}>
             <option value="">Nothing larger</option>
