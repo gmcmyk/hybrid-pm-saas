@@ -1,9 +1,11 @@
 "use client";
+import type { WorkItemType } from "@hybrid-pm/shared";
 import { CircleAlert, CircleCheck, Info, LoaderCircle, TriangleAlert, X } from "lucide-react";
 import { type ButtonHTMLAttributes, type ReactNode, useEffect, useId, useRef } from "react";
+import { ITEM_TYPES, TYPE_COLORS } from "@/lib/format";
 
 const BUTTONS = {
-  primary: "bg-ink text-on-ink hover:opacity-85 disabled:opacity-40",
+  primary: "bg-rail text-on-ink hover:opacity-85 disabled:opacity-40",
   secondary: "border border-line bg-sheet hover:bg-hover disabled:border-line disabled:text-ink-soft",
   quiet: "underline underline-offset-4 decoration-line hover:decoration-ink disabled:text-ink-soft px-1!",
 };
@@ -100,6 +102,11 @@ export function Dialog({
       </div>
     </dialog>
   );
+}
+
+/** A kind of work, marked with a station in its line colour. */
+export function TypeMark({ type }: { type: WorkItemType }) {
+  return <span className={`font-medium whitespace-nowrap ${TYPE_COLORS[type]}`}><span aria-hidden className="mr-1.5 inline-block size-2.5 rounded-full border-2 border-current" />{ITEM_TYPES[type]}</span>;
 }
 
 /** Yellow plate, reserved for paid milestones. */

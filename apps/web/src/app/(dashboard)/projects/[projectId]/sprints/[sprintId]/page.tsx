@@ -3,6 +3,7 @@ import { inclusiveDurationDays, toIsoDate } from "@hybrid-pm/shared";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import type { ReactNode } from "react";
+import { AskAbout } from "@/components/assistant/Assistant";
 import { Empty, Notice, PageHeader, PaidPlate } from "@/components/ui";
 import { EntityLink } from "@/components/ui/EntityLink";
 import { Board } from "@/components/views/Board";
@@ -35,7 +36,7 @@ export default function SprintPage() {
   const phase = today < sprint.startDate ? "Not started" : today > sprint.endDate ? "Ended" : "Running now";
   return (
     <>
-      <PageHeader title={sprint.name} intro={train?.customerValueObjective ?? undefined} />
+      <PageHeader title={sprint.name} intro={train?.customerValueObjective ?? undefined} actions={<AskAbout code={code} label="Ask AI" />} />
       {warnings.length === 0 ? (
         <Notice tone="clear" title="No schedule collision">
           {task || milestone ? "The sprint and its work end in time for what they support." : "The sprint supports no task or milestone, so it has no deadline to miss."}

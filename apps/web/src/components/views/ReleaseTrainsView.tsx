@@ -3,6 +3,7 @@ import type { ReleaseTrainProposal, Workspace } from "@hybrid-pm/shared";
 import { Sparkles } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
+import { AskAbout } from "@/components/assistant/Assistant";
 import { Button, Dialog, Empty, Notice, PageHeader, PaidPlate } from "@/components/ui";
 import { EntityLink, EntityList, LinkedText, useFocusedCode } from "@/components/ui/EntityLink";
 import { entitiesOf } from "@/lib/entities";
@@ -87,7 +88,7 @@ function Train({ train, items, focused }: { train: Workspace["releaseTrains"][nu
         <p className="text-[13px] text-ink-soft">{train.wsjfScore === null ? "No WSJF score" : "WSJF score"}</p>
       </div>
       <div>
-        <h2 className="text-lg">{train.name} <EntityLink id={train.code} className="font-normal text-ink-soft" /></h2>
+        <div className="flex items-start justify-between gap-2"><h2 className="text-lg">{train.name} <EntityLink id={train.code} className="font-normal text-ink-soft" /></h2><AskAbout code={train.code} /></div>
         {train.customerValueObjective && <p className="mt-1 max-w-[70ch]">{train.customerValueObjective}</p>}
         <dl className="mt-3 flex flex-wrap gap-x-8 gap-y-2">
           <div>

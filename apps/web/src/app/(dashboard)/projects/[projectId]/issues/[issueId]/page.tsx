@@ -1,10 +1,12 @@
 "use client";
 import { useParams } from "next/navigation";
 import type { ReactNode } from "react";
-import { Empty, Notice, SectionTitle } from "@/components/ui";
+import { AskAbout } from "@/components/assistant/Assistant";
+import { Empty, Notice, SectionTitle, TypeMark } from "@/components/ui";
 import { EntityLink, LinkedText, PaidImpact } from "@/components/ui/EntityLink";
+import { EditCardButton } from "@/components/views/CardEditor";
 import { entitiesOf, parentChain, splitDescription } from "@/lib/entities";
-import { ITEM_TYPES, longDate, points } from "@/lib/format";
+import { longDate, points } from "@/lib/format";
 import { useAction } from "@/lib/hooks";
 import { decodeSegment } from "@/lib/paths";
 import { useSession } from "@/lib/session";
@@ -43,8 +45,9 @@ export default function IssuePage() {
   ];
   return (
     <>
-      <p className="text-[13.5px] text-ink-soft">{ITEM_TYPES[item.type]} {item.code}</p>
+      <p className="text-[13.5px] text-ink-soft"><TypeMark type={item.type} /> {item.code}</p>
       <h1 className="mt-1 text-[26px]">{item.title}</h1>
+      <div className="mt-3 flex flex-wrap gap-2"><EditCardButton card={item} label="Edit card" /><AskAbout code={item.code} label="Ask AI" /></div>
       <p className={`mt-4 whitespace-pre-wrap ${about ? "" : "text-ink-soft"}`}>{about ? <LinkedText text={about} /> : "No description."}</p>
       {error && <div className="mt-4"><Notice tone="signal" title="The status was not changed">{error}</Notice></div>}
       <dl className="mt-6 grid grid-cols-[8.5rem_minmax(0,1fr)] gap-y-2 border-y border-line py-4">
@@ -55,7 +58,7 @@ export default function IssuePage() {
           <SectionTitle>Acceptance criteria</SectionTitle>
           {criteria.length > 0
             ? <ul className="list-disc space-y-1 pl-5">{criteria.map((c, i) => <li key={i}><LinkedText text={c} /></li>)}</ul>
-            : <p>None written yet. Put them in the description, under the heading &ldquo;Acceptance criteria:&rdquo;.</p>}
+            : <p>None written yet. Edit the card to add them, or ask AI to suggest some.</p>}
         </section>
         <PaidImpact code={item.code} />
         <References title="Part of" codes={chain} none="It is not part of anything larger." />

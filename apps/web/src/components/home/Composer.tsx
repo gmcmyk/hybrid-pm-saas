@@ -32,7 +32,7 @@ export function Composer({ text, onText, onSend, onFile, busy, coaching, capabil
   return (
     <form
       onSubmit={(e) => { e.preventDefault(); onSend(); }}
-      className="rounded-2xl border border-line bg-sheet p-3 focus-within:border-ink-soft"
+      className="rounded-2xl border border-line bg-sheet p-3 focus-within:border-rail"
     >
       <textarea
         autoFocus aria-label="Your prompt" rows={2} maxLength={20000} value={text} onChange={(e) => onText(e.target.value)}
@@ -58,7 +58,7 @@ export function Composer({ text, onText, onSend, onFile, busy, coaching, capabil
         <TierPill capability={capability} />
         <button
           type="submit" disabled={busy || !text.trim()} aria-label="Send" title="Send"
-          className="ml-auto grid size-10 place-items-center rounded-full bg-ink text-on-ink hover:opacity-85 disabled:cursor-not-allowed disabled:bg-line disabled:text-ink-soft"
+          className="ml-auto grid size-10 place-items-center rounded-full bg-rail text-on-ink hover:opacity-85 disabled:cursor-not-allowed disabled:bg-line disabled:text-ink-soft"
         >
           {busy ? <LoaderCircle aria-hidden className="size-5 animate-spin" /> : <ArrowUp aria-hidden className="size-5" />}
         </button>

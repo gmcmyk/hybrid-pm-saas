@@ -1,20 +1,18 @@
 "use client";
-import { PanelLeft } from "lucide-react";
+import { PanelLeft, Sparkles } from "lucide-react";
 import { usePathname, useSearchParams } from "next/navigation";
+import { useAssistant } from "@/components/assistant/Assistant";
 import { EntityLink } from "@/components/ui/EntityLink";
 import { entitiesOf } from "@/lib/entities";
-import { decodeSegment, projectIdIn, projectViews } from "@/lib/paths";
+import { decodeSegment, PAGES, projectIdIn, projectViews } from "@/lib/paths";
 import { useSession } from "@/lib/session";
 import { useWorkspaces } from "@/lib/workspace";
 import Link from "next/link";
 
-const PAGES: Record<string, string> = {
-  "/": "Home", "/sysadmin": "System Settings", "/projects/new": "New Project", "/tasks/today": "Today's Top Tasks", "/developer": "Developer Access",
-};
-
 /** Says where you are. On a small screen it also opens the sidebar. */
 export function TopBar({ onMenu }: { onMenu: (() => void) | null }) {
   const { user } = useSession();
+  const assistant = useAssistant();
   const { entries } = useWorkspaces();
   const pathname = usePathname();
   const focus = useSearchParams().get("focus");
@@ -40,6 +38,11 @@ export function TopBar({ onMenu }: { onMenu: (() => void) | null }) {
           </>
         ) : <span>{PAGES[pathname]}</span>}
       </nav>
+      {assistant.available && !assistant.isOpen && (
+        <button type="button" onClick={() => assistant.open()} className="ml-auto inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-rail px-3.5 font-medium text-on-ink hover:opacity-85">
+          <Sparkles aria-hidden className="size-4" /> Ask AI
+        </button>
+      )}
     </header>
   );
 }

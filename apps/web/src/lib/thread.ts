@@ -1,5 +1,5 @@
 /** The conversation on the canvas, one per person and project. It lives until the page is reloaded. */
-import type { DailyBriefing, ImportResult, ReleaseTrainProposal } from "@hybrid-pm/shared";
+import type { DailyBriefing, ImportResult, ProjectChange, ReleaseTrainProposal } from "@hybrid-pm/shared";
 import { useCallback, useSyncExternalStore } from "react";
 import type { CoachState } from "./coach";
 
@@ -16,6 +16,9 @@ export interface Turn {
   text: string;
   failed?: boolean;
   artifact?: Artifact;
+  /** Changes to the project that wait for someone to approve them. */
+  changes?: ProjectChange[];
+  decision?: "approved" | "discarded";
 }
 export interface Thread {
   turns: Turn[];
@@ -44,6 +47,9 @@ export function useThread(key: string) {
     threads.set(key, { ...old, ...(typeof next === "function" ? next(old) : next) });
     for (const listener of listeners) listener();
   }, [key]);
+  const decide = useCallback((index: number, decision: Turn["decision"] & string) => change((old) => ({
+    turns: old.turns.map((turn, i) => (i === index ? { ...turn, decision } : turn)),
+  })), [change]);
   const reset = useCallback(() => change(EMPTY), [change]);
-  return { thread, change, reset };
+  return { thread, change, decide, reset };
 }

@@ -18,6 +18,14 @@ export const readableDates = (message: string) => message.replace(/\b\d{4}-\d{2}
 export const ITEM_TYPES: Record<WorkItemType, string> = {
   epic: "Epic", function: "Function", user_story: "Story", spike: "Spike", bug: "Bug", task: "Task", subtask: "Subtask",
 };
+/** Each kind of work has its own line colour, always next to its name. */
+export const TYPE_COLORS: Record<WorkItemType, string> = {
+  epic: "text-violet", function: "text-violet", user_story: "text-rail", spike: "text-teal", bug: "text-orange", task: "text-slate", subtask: "text-slate",
+};
+const COLUMN_LINES = ["bg-violet", "bg-rail", "bg-orange", "bg-teal"];
+/** The first column waits and the last is done, whatever a project calls them. */
+export const columnColor = (index: number, count: number) =>
+  index === count - 1 ? "bg-clear" : index === 0 ? "bg-slate" : COLUMN_LINES[(index - 1) % COLUMN_LINES.length]!;
 export const TIERS: Record<ModelTier, string> = {
   fast_tier: "Fast tier", reasoning_tier: "Reasoning tier", frontier_tier: "Frontier tier",
 };
@@ -25,12 +33,13 @@ export const CAPABILITIES: Record<AiCapability, { name: string; use: string }> =
   ingestion_validation: { name: "Ingestion & validation", use: "Suggests fixes for Excel imports" },
   project_architect: { name: "Project architect", use: "Runs the planning coach" },
   planning_auditor: { name: "Planning & risk auditor", use: "Proposes release trains and sprints" },
-  daily_assistant: { name: "Daily assistant", use: "Writes daily briefings" },
+  daily_assistant: { name: "Daily assistant", use: "Answers questions, prepares changes and writes daily briefings" },
 };
 export const PERMISSIONS: Record<ProjectPermission, string> = {
   "project:view": "View the project",
-  "work_items:edit": "Move work items",
-  "backlog:edit": "Plan release trains",
+  "work_items:edit": "Move cards",
+  "cards:edit": "Add and edit cards",
+  "backlog:edit": "Plan sprints and release trains",
   "plan:edit": "Import and edit the plan",
   "members:manage": "Manage members",
   "project:configure": "Configure the project",

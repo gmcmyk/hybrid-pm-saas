@@ -122,7 +122,7 @@ function Team({ settings, onSaved }: TabProps) {
       </div>
       <section>
         <h2 className="text-lg">What each role can do</h2>
-        <p className="mt-1 mb-3 text-ink-soft">Project Admins can always do everything.</p>
+        <p className="mt-1 mb-3 text-ink-soft">Project Admins can always do everything. People edit cards themselves. AI prepares changes to sprints and release trains, and someone who may plan them approves each one.</p>
         <Permissions key={JSON.stringify(settings.roles)} roles={settings.roles} busy={busy} onSave={change} />
       </section>
     </div>
@@ -156,7 +156,7 @@ function Permissions({ roles, busy, onSave }: {
                 {roles.map((r) => (
                   <td key={r.id}>
                     <input
-                      type="checkbox" className="size-5 accent-ink" aria-label={`${r.name}: ${PERMISSIONS[permission]}`}
+                      type="checkbox" className="size-5 accent-rail" aria-label={`${r.name}: ${PERMISSIONS[permission]}`}
                       disabled={r.isProjectAdmin || busy} checked={r.isProjectAdmin || (draft.get(r.id)?.has(permission) ?? false)}
                       onChange={() => toggle(r.id, permission)}
                     />
@@ -296,9 +296,9 @@ function AiModels({ settings, onSaved }: TabProps) {
         <legend className="mb-3 text-lg font-semibold">Preset</legend>
         <div className="grid gap-3 md:grid-cols-3">
           {[...settings.aiPresets].sort((a, b) => a.name.localeCompare(b.name)).map((p) => (
-            <label key={p.key} className="flex gap-3 rounded-xl border border-line p-4 has-checked:border-ink">
+            <label key={p.key} className="flex gap-3 rounded-xl border border-line p-4 has-checked:border-rail has-checked:bg-rail-pale">
               <input
-                type="radio" name="preset" className="mt-1 size-5 accent-ink" checked={config.preset === p.config.preset}
+                type="radio" name="preset" className="mt-1 size-5 accent-rail" checked={config.preset === p.config.preset}
                 onChange={() => setConfig({ ...config, preset: p.config.preset, routing: p.config.routing })}
               />
               <span><b className="block text-lg">{p.name}</b>{PRESET_NOTES[p.key]}</span>
@@ -319,7 +319,7 @@ function AiModels({ settings, onSaved }: TabProps) {
                   <td><b>{name}</b><br /><span className="text-ink-soft">{use}</span></td>
                   {(Object.entries(TIERS) as [ModelTier, string][]).map(([tier, label]) => (
                     <td key={tier}>
-                      <input type="radio" name={capability} className="size-5 accent-ink" aria-label={`${name}: ${label}`} checked={config.routing[capability] === tier} onChange={() => setTier(capability, tier)} />
+                      <input type="radio" name={capability} className="size-5 accent-rail" aria-label={`${name}: ${label}`} checked={config.routing[capability] === tier} onChange={() => setTier(capability, tier)} />
                     </td>
                   ))}
                 </tr>
@@ -330,7 +330,7 @@ function AiModels({ settings, onSaved }: TabProps) {
       </section>
       <label className="flex max-w-[70ch] gap-3">
         <input
-          type="checkbox" className="mt-0.5 size-5 shrink-0 accent-ink" checked={config.guardrails.redactPiiBeforeLlm}
+          type="checkbox" className="mt-0.5 size-5 shrink-0 accent-rail" checked={config.guardrails.redactPiiBeforeLlm}
           onChange={(e) => setConfig({ ...config, guardrails: { ...config.guardrails, redactPiiBeforeLlm: e.target.checked } })}
         />
         <span><b>Hide personal details from AI models</b><br />Replaces emails, phone numbers and members&apos; names before anything is sent.</span>

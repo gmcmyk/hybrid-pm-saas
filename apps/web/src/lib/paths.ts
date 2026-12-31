@@ -23,3 +23,17 @@ export const projectViews = (projectId: string, isProjectAdmin: boolean) => [
   { label: "Sprints", path: "sprints" },
   ...(isProjectAdmin ? [{ label: "Settings", path: "settings" }] : []),
 ].map(({ label, path }) => ({ label, path, href: `/projects/${projectId}${path && `/${path}`}` }));
+
+export const PAGES: Record<string, string> = {
+  "/": "Home", "/sysadmin": "System Settings", "/projects/new": "New Project", "/tasks/today": "Today's Top Tasks", "/developer": "Developer Access",
+};
+
+/** What someone is looking at, for the assistant. `focus` is the code a link asked to show. */
+export function pageAt(pathname: string, focus: string | null): { view: string; code: string | null } {
+  const projectId = projectIdIn(pathname);
+  if (!projectId) return { view: PAGES[pathname] ?? "Hybrid PM", code: null };
+  const [, , , segment = "", detail] = pathname.split("/");
+  const code = detail ? decodeSegment(detail) : focus;
+  const view = segment === "issues" ? "Card" : segment === "onboarding" ? "Import" : projectViews(projectId, true).find((v) => v.path === segment)?.label ?? "Project";
+  return { view, code };
+}

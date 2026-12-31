@@ -1,7 +1,7 @@
 /** Typed access to every API endpoint. Requests go through the /api/backend rewrite. */
 import type {
-  AgentMessage, ApiError, ApprovedPatch, CoachResponse, CurrentUser, DailyBriefing, DraftWorkbook,
-  ImportResult, ImportRowError, KanbanConfig, ModelRegistryEntry, ProjectAiConfig, ProjectAiConfigPatch,
+  AgentMessage, ApiError, ApprovedPatch, AssistantAnswer, CoachResponse, CurrentUser, DailyBriefing, DraftWorkbook,
+  ImportResult, ImportRowError, KanbanConfig, ModelRegistryEntry, ProjectAiConfig, ProjectAiConfigPatch, ProjectChange,
   ProjectPermission, ProjectSettings, RawSheets, ReleaseTrainPlan, ReleaseTrainProposal, RepairSuggestions,
   ScheduleWarning, SysadminOverview, WorkflowConfig, Workspace,
 } from "@hybrid-pm/shared";
@@ -91,6 +91,9 @@ export function createApiClient(userId: string) {
     moveWorkItem: (projectId: string, workItemId: string, status: string) =>
       write<void>("PATCH", `/projects/${projectId}/work-items/${workItemId}`, { status }),
 
+    /** Makes all the changes or none. */
+    applyChanges: (projectId: string, changes: ProjectChange[]) => write<void>("POST", `/projects/${projectId}/changes`, { changes }),
+
     // Project governance
     settings: (projectId: string) => get<ProjectSettings>(`/projects/${projectId}/settings`),
     saveMember: (projectId: string, input: { email: string; name?: string; projectRoleId: string; status?: "invited" | "active" }) =>
@@ -117,8 +120,8 @@ export function createApiClient(userId: string) {
       write<ImportResult>("POST", `/projects/${projectId}/agents/excel/apply-repairs`, { rawSheetsJson, patches }, [422]),
 
     // AI agents
-    askAssistant: (projectId: string, conversationHistory: AgentMessage[]) =>
-      write<{ answer: string }>("POST", `/projects/${projectId}/agents/assistant/ask`, { conversationHistory }),
+    askAssistant: (projectId: string, conversationHistory: AgentMessage[], page?: { view: string; code: string | null }) =>
+      write<AssistantAnswer>("POST", `/projects/${projectId}/agents/assistant/ask`, { conversationHistory, page }),
     coachStep: (projectId: string, conversationHistory: AgentMessage[], currentDraftWorkbook: DraftWorkbook) =>
       write<CoachResponse>("POST", `/projects/${projectId}/agents/coach/step`, { conversationHistory, currentDraftWorkbook }),
     coachCommit: (projectId: string, draftWorkbook: DraftWorkbook) =>

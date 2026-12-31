@@ -55,14 +55,14 @@ export function CoachWizard() {
         {ask.busy && <p role="status" className="animate-pulse text-ink-soft">The coach is updating the draft. This can take a minute.</p>}
       </div>
       {ask.error && <div className="mt-3"><Notice tone="signal" title="The coach did not answer">{ask.error}</Notice></div>}
-      <form onSubmit={(e) => { e.preventDefault(); send(); }} className="mt-5 flex items-end gap-2 rounded-2xl border border-line p-3 focus-within:border-ink-soft">
+      <form onSubmit={(e) => { e.preventDefault(); send(); }} className="mt-5 flex items-end gap-2 rounded-2xl border border-line p-3 focus-within:border-rail">
         <textarea
           aria-label="Message to the coach" placeholder="Tell the coach about the project" rows={2} maxLength={20000} value={text} disabled={ask.busy}
           onChange={(e) => setText(e.target.value)}
           title={PROMPT_KEYS_HINT} onKeyDown={(e) => onPromptKeyDown(e, send)}
           className="field-sizing-content max-h-56 min-h-12 flex-1 resize-none bg-transparent px-1.5 text-base outline-none"
         />
-        <button type="submit" disabled={ask.busy || !text.trim()} aria-label="Send" title="Send" className="grid size-9 place-items-center rounded-full bg-ink text-on-ink hover:opacity-85 disabled:cursor-not-allowed disabled:bg-line disabled:text-ink-soft">
+        <button type="submit" disabled={ask.busy || !text.trim()} aria-label="Send" title="Send" className="grid size-9 place-items-center rounded-full bg-rail text-on-ink hover:opacity-85 disabled:cursor-not-allowed disabled:bg-line disabled:text-ink-soft">
           <ArrowUp aria-hidden className="size-[18px]" />
         </button>
       </form>

@@ -69,7 +69,7 @@ function TaskRow({ task: { workspace, item, isOverdue }, finished, saving, onTog
   return (
     <li className="flex items-center gap-3 border-b border-line py-2.5 max-sm:flex-wrap">
       <input
-        type="checkbox" checked={finished} disabled={!canMove || saving} onChange={onToggle} className="size-4 shrink-0 accent-ink"
+        type="checkbox" checked={finished} disabled={!canMove || saving} onChange={onToggle} className="size-4 shrink-0 accent-rail"
         aria-label={`Finish ${item.title}`} title={canMove ? undefined : "Your role cannot move work items"}
       />
       <EntityLink type="issue" id={item.code} projectId={project.id} className={`min-w-0 flex-1 truncate max-sm:basis-[80%] ${finished ? "text-ink-soft line-through" : ""}`}>{item.title}</EntityLink>

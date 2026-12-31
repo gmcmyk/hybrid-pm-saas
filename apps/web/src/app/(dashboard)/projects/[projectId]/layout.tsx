@@ -27,7 +27,7 @@ function ViewSwitcher({ view }: { view: string }) {
       {projectViews(project.id, me.isProjectAdmin).map(({ label, path, href }) => (
         <Link
           key={path} href={href} aria-current={view === path ? "page" : undefined}
-          className="flex shrink-0 items-center border-b-2 border-transparent text-ink-soft hover:text-ink focus-visible:-outline-offset-2 aria-[current=page]:border-ink aria-[current=page]:text-ink"
+          className="flex shrink-0 items-center border-b-2 border-transparent text-ink-soft hover:text-ink focus-visible:-outline-offset-2 aria-[current=page]:border-rail aria-[current=page]:font-medium aria-[current=page]:text-rail"
         >
           {label}
         </Link>

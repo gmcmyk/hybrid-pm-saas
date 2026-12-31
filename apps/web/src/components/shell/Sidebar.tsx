@@ -80,7 +80,7 @@ function ProjectList({ title, projects, pinned, none, className, collapsed, path
   if (collapsed && projects.length === 0) return <div className={className} />;
   return (
     <section aria-labelledby={headingId} className={`mt-6 flex flex-col ${className}`}>
-      <h2 id={headingId} className={collapsed ? "sr-only" : "mb-1.5 shrink-0 px-5 text-[11px] font-medium tracking-wider text-ink-soft uppercase"}>{title}</h2>
+      <h2 id={headingId} className={collapsed ? "sr-only" : "mb-1.5 shrink-0 px-5 text-[12.5px] font-medium text-ink-soft"}>{title}</h2>
       <ul className="flex min-h-0 flex-col gap-0.5 overflow-y-auto px-2.5 pb-2">
         {projects.length === 0 && <li className="px-2.5 text-[13px] text-ink-soft">{none}</li>}
         {projects.map((m) => {

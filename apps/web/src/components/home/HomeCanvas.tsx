@@ -2,19 +2,20 @@
 import { type AiCapability, type ImportResult, toIsoDate, type Workspace } from "@hybrid-pm/shared";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Button, Notice } from "@/components/ui";
-import { LinkedText } from "@/components/ui/EntityLink";
+import { Button } from "@/components/ui";
 import { errorMessage } from "@/lib/apiClient";
 import { detectIntent, hasPlan, type Intent, summarizeRisks, summarizeTrains } from "@/lib/assistant";
 import { getBriefing } from "@/lib/briefing";
+import { answerTurn, toHistory } from "@/lib/changes";
 import { askCoach, codesInDraft, EMPTY_CONVERSATION, loadCoach, saveCoach } from "@/lib/coach";
 import { readableDates } from "@/lib/format";
 import { myTasks, openWork } from "@/lib/priorities";
 import { useSession } from "@/lib/session";
 import { type Artifact, type Turn, useThread } from "@/lib/thread";
 import { useWorkspace } from "@/lib/workspace";
-import { ArtifactPanel, ARTIFACTS } from "./ArtifactPanel";
+import { ArtifactPanel } from "./ArtifactPanel";
 import { Composer } from "./Composer";
+import { TurnView } from "./TurnView";
 
 const STARTERS: { intent: Intent; prompt: string; needs?: Workspace["me"]["permissions"] }[] = [
   { intent: "risks", prompt: "Show paid milestone risks" },
@@ -35,7 +36,7 @@ export function HomeCanvas({ inProject = false }: { inProject?: boolean }) {
   const { api, user } = useSession();
   const { workspace, reload, can } = useWorkspace();
   const { project, me } = workspace;
-  const { thread, change, reset } = useThread(`${user.id}:${project.id}`);
+  const { thread, change, decide, reset } = useThread(`${user.id}:${project.id}`);
   const [text, setText] = useState("");
   const { turns, pending, artifact, coaching } = thread;
   const draftCodes = useMemo(() => codesInDraft(thread.draft), [thread.draft]);
@@ -97,9 +98,7 @@ export function HomeCanvas({ inProject = false }: { inProject?: boolean }) {
       }
       case null: {
         change({ pending: "Reading the project." });
-        const earlier = turns.filter((t) => !t.failed).map((t) => ({ role: t.role, content: t.text }));
-        const { answer: reply } = await api.askAssistant(project.id, [...earlier, { role: "user", content: prompt }]);
-        return say({ text: readableDates(reply) });
+        return say(answerTurn(await api.askAssistant(project.id, [...toHistory(turns, workspace), { role: "user", content: prompt }])));
       }
     }
   };
@@ -184,7 +183,7 @@ export function HomeCanvas({ inProject = false }: { inProject?: boolean }) {
             </div>
             <div role="log" aria-label="Conversation" className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6">
               <div className="mx-auto max-w-[712px] space-y-5">
-                {turns.map((turn, i) => <TurnView key={i} turn={turn} draftCodes={artifact?.kind === "coach" ? draftCodes : NO_CODES} onShow={(a) => change({ artifact: a })} />)}
+                {turns.map((turn, i) => <TurnView key={i} turn={turn} draftCodes={artifact?.kind === "coach" ? draftCodes : NO_CODES} onShow={(a) => change({ artifact: a })} onDecide={(decision) => decide(i, decision)} />)}
                 {pending && <p role="status" className="animate-pulse text-ink-soft">{pending}</p>}
                 <div ref={end} />
               </div>
@@ -218,22 +217,6 @@ export function HomeCanvas({ inProject = false }: { inProject?: boolean }) {
         )}
       </div>
     </main>
-  );
-}
-
-function TurnView({ turn, draftCodes, onShow }: { turn: Turn; draftCodes: readonly string[]; onShow: (artifact: Artifact) => void }) {
-  if (turn.role === "user") {
-    return <div className="flex justify-end"><p className="max-w-[85%] rounded-2xl bg-hover px-4 py-2.5 whitespace-pre-wrap"><span className="sr-only">You: </span>{turn.text}</p></div>;
-  }
-  if (turn.failed) return <Notice tone="signal" title="That did not work"><LinkedText text={turn.text} /></Notice>;
-  const { artifact } = turn;
-  return (
-    <div>
-      <p className="whitespace-pre-wrap"><span className="sr-only">Hybrid PM: </span><LinkedText text={turn.text} draftCodes={draftCodes} /></p>
-      {artifact && (
-        <button type="button" onClick={() => onShow(artifact)} className="mt-2 min-h-[34px] rounded-full border border-line px-3 text-[13.5px] hover:bg-hover">Show {ARTIFACTS[artifact.kind].title}</button>
-      )}
-    </div>
   );
 }
 

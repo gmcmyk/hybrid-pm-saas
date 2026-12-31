@@ -2,30 +2,36 @@
 @import "@fontsource-variable/overpass/wght.css";
 
 /*
- * Quiet surfaces, hairlines and one typeface. Two colours are reserved.
- * Signal red means the critical path or an overrun. The yellow plate means a paid milestone.
+ * A transit map: navy signage, white surfaces and coloured lines. Rail blue is for what you can
+ * act on. Two colours are reserved: signal red means the critical path or an overrun, and the
+ * yellow plate means a paid milestone. Every text colour reads at 4.5:1 or better on every surface.
  */
 @theme {
   --font-sans: "Overpass Variable", "Segoe UI", sans-serif;
-  /* Surfaces: sheet is the canvas, paper is the sidebar and insets. */
-  --color-sheet: #faf9f5;
-  --color-paper: #f4f3ee;
-  --color-hover: #eceae2;
-  --color-line: #e5e3dc;
-  --color-ink: #1f1e1d;
-  --color-ink-soft: #6b6963;
+  /* Surfaces: sheet is the canvas, paper is for insets. */
+  --color-sheet: #ffffff;
+  --color-paper: #f0f4fb;
+  --color-hover: #e3eaf6;
+  --color-line: #d5deed;
+  --color-ink: #14213d;
+  --color-ink-soft: #52607a;
   /* Text on any solid fill: ink, rail, signal or clear. */
-  --color-on-ink: #faf9f5;
-  --color-rail: #2f6fae;
-  --color-rail-pale: #e2eaf1;
-  --color-signal: #b8202f;
-  --color-signal-pale: #f8e6e3;
-  --color-plate: #f0cb4e;
-  --color-plate-ink: #1f1e1d;
-  --color-clear: #17704d;
-  --color-clear-pale: #e1ede2;
-  --color-amber: #8a5200;
-  --color-amber-pale: #f7ecd5;
+  --color-on-ink: #ffffff;
+  --color-rail: #1d5bd6;
+  --color-rail-pale: #e2ecfd;
+  --color-signal: #c01f38;
+  --color-signal-pale: #fde7ea;
+  --color-plate: #f7c600;
+  --color-plate-ink: #14213d;
+  --color-clear: #0b7550;
+  --color-clear-pale: #d9f2e6;
+  --color-amber: #8a4b00;
+  --color-amber-pale: #fdeed3;
+  /* Lines tell kinds of work and board columns apart. A label always says the same. */
+  --color-violet: #6b3fc7;
+  --color-teal: #0b6f80;
+  --color-orange: #a8480a;
+  --color-slate: #5a6880;
 }
 
 :root {
@@ -33,22 +39,49 @@
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --color-sheet: #1a1917;
-  --color-paper: #141413;
-  --color-hover: #252421;
-  --color-line: #2e2d29;
-  --color-ink: #ecebe6;
-  --color-ink-soft: #9a9890;
-  --color-on-ink: #141413;
-  --color-rail: #5b9bd8;
-  --color-rail-pale: #22303c;
-  --color-signal: #f0838c;
-  --color-signal-pale: #3a2022;
-  --color-plate: #dcb63f;
-  --color-clear: #6cc59c;
-  --color-clear-pale: #1d3328;
-  --color-amber: #e3ab5c;
-  --color-amber-pale: #36291a;
+  --color-sheet: #131c30;
+  --color-paper: #0d1526;
+  --color-hover: #202c47;
+  --color-line: #2c3a59;
+  --color-ink: #e8eefa;
+  --color-ink-soft: #9dabc6;
+  --color-on-ink: #0d1526;
+  --color-rail: #7cadff;
+  --color-rail-pale: #1d3157;
+  --color-signal: #ff8b98;
+  --color-signal-pale: #432230;
+  --color-plate: #e6bd2e;
+  --color-clear: #62d3a2;
+  --color-clear-pale: #17392f;
+  --color-amber: #f0b45f;
+  --color-amber-pale: #3d2e1a;
+  --color-violet: #b79bff;
+  --color-teal: #5fcbdc;
+  --color-orange: #ffa263;
+  --color-slate: #a3b1cb;
+}
+/* The sidebar is navy in both themes, so it brings its own set. */
+.signage {
+  color-scheme: dark;
+  color: var(--color-ink);
+}
+.signage,
+:root[data-theme="dark"] .signage {
+  --color-sheet: #1b3260;
+  --color-paper: #14284b;
+  --color-hover: #25406f;
+  --color-line: #2f4a7c;
+  --color-ink: #f2f6fd;
+  --color-ink-soft: #b3c3e0;
+  --color-on-ink: #14284b;
+  --color-rail: #8fb8ff;
+  --color-rail-pale: #25406f;
+  --color-signal: #ff8b98;
+  --color-signal-pale: #25406f;
+  --color-clear: #62d3a2;
+  --color-clear-pale: #25406f;
+  --color-amber: #f0b45f;
+  --color-amber-pale: #25406f;
 }
 
 @layer base {
@@ -84,7 +117,7 @@
     outline-offset: 2px;
   }
   dialog::backdrop {
-    background: rgb(20 20 19 / 0.45);
+    background: rgb(13 21 38 / 0.55);
   }
 }
 

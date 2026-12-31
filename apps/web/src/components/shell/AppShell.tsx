@@ -3,6 +3,7 @@ import { usePathname } from "next/navigation";
 import { type ReactNode, Suspense, useEffect, useState, useSyncExternalStore } from "react";
 import { SessionProvider, useSession } from "@/lib/session";
 import { WorkspacesProvider } from "@/lib/workspace";
+import { AssistantProvider } from "../assistant/Assistant";
 import { InteractiveTour } from "../tour/InteractiveTour";
 import { Loading, Notice } from "../ui";
 import { CommandMenu } from "./CommandMenu";
@@ -75,7 +76,7 @@ function Frame({ children }: { children: ReactNode }) {
       <WorkspacesProvider key={user.id}>
         <aside
           id="sidebar" aria-label="Sidebar" hidden={!isDesktop && !overlaid}
-          className={`fixed inset-y-0 left-0 z-40 flex-col border-r border-line bg-paper transition-[width] duration-150 ${collapsed ? "w-[56px]" : "w-[260px]"} ${isDesktop || overlaid ? "flex" : ""}`}
+          className={`fixed inset-y-0 left-0 z-40 flex-col border-r border-line signage bg-paper transition-[width] duration-150 ${collapsed ? "w-[56px]" : "w-[260px]"} ${isDesktop || overlaid ? "flex" : ""}`}
         >
           <Sidebar
             collapsed={collapsed} onToggle={toggle} searchKeys={searchKeys}
@@ -85,8 +86,10 @@ function Frame({ children }: { children: ReactNode }) {
         </aside>
         {!isDesktop && overlaid && <div aria-hidden onClick={() => setOverlaid(false)} className="fixed inset-0 z-35 bg-black/40" />}
         <div className="pl-(--sidebar) transition-[padding] duration-150">
-          <TopBar onMenu={isDesktop ? null : () => setOverlaid(true)} />
-          {children}
+          <AssistantProvider>
+            <TopBar onMenu={isDesktop ? null : () => setOverlaid(true)} />
+            {children}
+          </AssistantProvider>
         </div>
         {searching && <CommandMenu onClose={() => setSearching(false)} />}
       </WorkspacesProvider>

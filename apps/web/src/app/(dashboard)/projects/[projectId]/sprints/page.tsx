@@ -1,5 +1,6 @@
 "use client";
 import { toIsoDate } from "@hybrid-pm/shared";
+import { AskAbout } from "@/components/assistant/Assistant";
 import { Empty, PageHeader } from "@/components/ui";
 import { EntityLink } from "@/components/ui/EntityLink";
 import { SprintLoad } from "@/components/views/SprintLoad";
@@ -16,10 +17,10 @@ export default function SprintsPage() {
   if (sprints.length === 0) return <Empty title="There are no sprints yet">They come with an imported plan, or from planning release trains with AI.</Empty>;
   return (
     <>
-      <PageHeader title="Sprints" intro="In date order. Open one to see its board." />
+      <PageHeader title="Sprints" intro="In date order. Open one to see its board, or ask AI to change it." />
       <div className="overflow-x-auto">
         <table className="table-plain">
-          <thead><tr><th>Sprint</th><th>Dates</th>{hasTasks && <th title="The task in the waterfall plan that this sprint delivers. The sprint has to end before it does.">Waterfall task</th>}<th>Release train</th><th>Load</th><th>Schedule</th></tr></thead>
+          <thead><tr><th>Sprint</th><th>Dates</th>{hasTasks && <th title="The task in the waterfall plan that this sprint delivers. The sprint has to end before it does.">Waterfall task</th>}<th>Release train</th><th>Load</th><th>Schedule</th><th><span className="sr-only">Ask AI</span></th></tr></thead>
           <tbody>
             {sprints.map((s) => {
               const { committed, finished } = sprintLoad(workspace, s.code);
@@ -32,6 +33,7 @@ export default function SprintsPage() {
                   <td>{s.releaseTrainCode ? <EntityLink id={s.releaseTrainCode} /> : "None"}</td>
                   <td className="min-w-48"><SprintLoad committed={committed} finished={finished} capacity={s.capacityPoints} /></td>
                   <td className="min-w-40">{late ? <span className="font-semibold text-signal">Overruns <EntityLink id={late.limitCode} /></span> : "Fits"}</td>
+                  <td className="pr-0!"><AskAbout code={s.code} /></td>
                 </tr>
               );
             })}

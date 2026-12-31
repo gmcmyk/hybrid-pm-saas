@@ -1,12 +1,14 @@
 "use client";
 import type { Workspace } from "@hybrid-pm/shared";
 import { useMemo, useState } from "react";
-import { Notice } from "@/components/ui";
+import { AskAbout } from "@/components/assistant/Assistant";
+import { Notice, TypeMark } from "@/components/ui";
 import { EntityLink, TopImpact } from "@/components/ui/EntityLink";
-import { ITEM_TYPES, shortDate } from "@/lib/format";
+import { columnColor, shortDate } from "@/lib/format";
 import { useAction } from "@/lib/hooks";
 import { useSession } from "@/lib/session";
 import { useWorkspace } from "@/lib/workspace";
+import { EditCardButton } from "./CardEditor";
 
 type WorkItem = Workspace["workItems"][number];
 
@@ -55,7 +57,7 @@ export function Board({ title, sprintCode, startWith = "everyone" }: { title: st
       {error && <div className="mb-3"><Notice tone="signal" title="The card was not moved">{error}</Notice></div>}
       <div className="relative overflow-x-auto pb-3" tabIndex={0} role="region" aria-label="Board columns">
         <div className="grid auto-cols-[minmax(10rem,1fr)] grid-flow-col gap-2">
-          {project.workflow.columns.map((column) => {
+          {project.workflow.columns.map((column, index, { length }) => {
             const items = cards.filter((c) => c.status === column.key);
             return (
               <section
@@ -71,7 +73,11 @@ export function Board({ title, sprintCode, startWith = "everyone" }: { title: st
                 }}
                 className={`min-h-40 rounded-xl p-2 ${over === column.key ? "bg-hover" : "bg-paper"}`}
               >
-                <h3 className="mb-2 flex justify-between px-1.5 pt-1 text-[13.5px] font-medium text-ink-soft">{column.name} <span className="font-normal">{items.length}</span></h3>
+                {/* The columns are stops on one line. */}
+                <div aria-hidden className={`relative mt-1 mb-2.5 h-1 rounded-full ${columnColor(index, length)}`}>
+                  <span className={`absolute -top-1 left-1.5 size-3 rounded-full ${columnColor(index, length)}`}><span className="absolute inset-[3px] rounded-full bg-sheet" /></span>
+                </div>
+                <h3 className="mb-2 flex justify-between px-1.5 text-[14px] font-semibold">{column.name} <span className="font-normal text-ink-soft">{items.length}</span></h3>
                 <div className="space-y-2">
                   {items.map((item) => (
                     <Card key={item.id} item={item} assignee={names.get(item.assigneeMemberId ?? "")} canMove={canMove} onMove={(status) => move(item.id, status)} />
@@ -96,20 +102,19 @@ function Card({ item, assignee, canMove, onMove }: {
     <article
       draggable={canMove}
       onDragStart={(e) => { e.dataTransfer.setData("text/plain", item.id); e.dataTransfer.effectAllowed = "move"; }}
-      className={`rounded-lg border border-line bg-sheet p-2.5 ${canMove ? "cursor-grab active:cursor-grabbing" : ""}`}
+      className={`rounded-lg border border-line bg-sheet p-2.5 hover:border-rail ${canMove ? "cursor-grab active:cursor-grabbing" : ""}`}
     >
       <h4 className="leading-snug font-medium"><EntityLink type="issue" id={item.code} className="">{item.title}</EntityLink></h4>
-      <p className="mt-1 text-[13px] text-ink-soft">{ITEM_TYPES[item.type]} <EntityLink type="issue" id={item.code} className="" />, {facts.filter(Boolean).join(", ")}</p>
-      {(canMove || item.milestoneImpact.length > 0) && (
-        <div className="mt-1.5 flex items-center justify-between gap-2">
+      <p className="mt-1 text-[13px] text-ink-soft"><TypeMark type={item.type} /> <EntityLink type="issue" id={item.code} className="" />, {facts.filter(Boolean).join(", ")}</p>
+      <div className="mt-1.5 flex flex-wrap items-center gap-x-1 gap-y-1.5">
           {canMove && (
             <select aria-label={`Move ${item.code}`} value={item.status} onChange={(e) => onMove(e.target.value)} className="-ml-1 h-7 min-w-0 rounded-md bg-transparent text-[13px] text-ink-soft hover:bg-hover">
               {workspace.project.workflow.columns.map((c) => <option key={c.key} value={c.key}>{c.name}</option>)}
             </select>
           )}
-          <TopImpact badges={item.milestoneImpact} />
-        </div>
-      )}
+        <span className="ml-auto flex"><EditCardButton card={item} /><AskAbout code={item.code} /></span>
+        <TopImpact badges={item.milestoneImpact} />
+      </div>
     </article>
   );
 }
