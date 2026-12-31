@@ -18,14 +18,43 @@ export default function DeveloperPage() {
           The API cannot issue keys yet. In local development it trusts the user id in the <Code>x-user-id</Code> header, so it must stay on your own machine.
         </Part>
         <Sandbox />
-        <Part title="MCP and command line" missing>
-          There is no MCP server or command-line tool yet. Until there is, scripts can use the curl command above.
-        </Part>
+        <ClaudeCode />
         <Part title="Webhooks and connectors" missing>
           The API does not send or receive webhooks yet, so there is nothing to connect or test here.
         </Part>
       </div>
     </Canvas>
+  );
+}
+
+/** The app's address is used rather than the API's, so the command matches wherever the app runs. */
+function ClaudeCode() {
+  const { user } = useSession();
+  const command = `claude mcp add --transport http hybrid-pm ${window.location.origin}/api/backend/mcp --header "x-user-id: ${user.id}"`;
+  return (
+    <Part title="Connect Claude Code">
+      <p className="mb-4">Claude Code can then read your boards, and add, edit and move work items. It works as {user.name}, with the same permissions, and cannot delete anything or set dates.</p>
+      <Command text={command} />
+      <p className="mt-3">Run it in a terminal, in the folder where you use Claude Code. Then start a new Claude Code session and ask, for example, “Show my Hybrid PM board”. The app must be running.</p>
+      {user.memberships.length === 0 && <div className="mt-3"><Notice tone="amber" title={`${user.name} is not on a project`}>Under Act as, change to someone who is before you copy the command.</Notice></div>}
+    </Part>
+  );
+}
+
+/** A command with a button that copies it. */
+function Command({ text, children }: { text: string; children?: ReactNode }) {
+  const [copied, setCopied] = useState<{ text: string; ok: boolean } | null>(null);
+  const result = copied?.text === text ? copied : null;
+  const copy = () => navigator.clipboard.writeText(text).then(() => setCopied({ text, ok: true }), () => setCopied({ text, ok: false }));
+  return (
+    <>
+      <pre className="mt-3 rounded-lg bg-paper p-3 text-[13px] break-all whitespace-pre-wrap">{text}</pre>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {children}
+        <Button onClick={copy} icon={result?.ok ? <Check aria-hidden className="size-4" /> : <Copy aria-hidden className="size-4" />}><span aria-live="polite">{result?.ok ? "Copied" : "Copy command"}</span></Button>
+      </div>
+      {result?.ok === false && <p className="mt-2 text-signal">Your browser blocked copying. Select the command instead.</p>}
+    </>
   );
 }
 
@@ -53,24 +82,19 @@ function Sandbox() {
   const [chosen, setChosen] = useState("/me");
   const path = requests.some((r) => r.path === chosen) ? chosen : "/me";
   const [answer, setAnswer] = useState<TriedRequest | null>(null);
-  const [copied, setCopied] = useState<"yes" | "failed" | null>(null);
   const { busy, error, run } = useAction();
   const command = `curl -H "x-user-id: ${user.id}" ${window.location.origin}/api/backend${path}`;
-  const copy = () => navigator.clipboard.writeText(command).then(() => setCopied("yes"), () => setCopied("failed"));
   return (
     <Part title="Try the API">
       <p className="mb-4">These requests only read. They run as {user.name}, with the same permissions.</p>
       <Field label="Request">
-        <select value={path} onChange={(e) => { setChosen(e.target.value); setAnswer(null); setCopied(null); }} className="control">
+        <select value={path} onChange={(e) => { setChosen(e.target.value); setAnswer(null); }} className="control">
           {requests.map((r) => <option key={r.path} value={r.path}>{r.label}</option>)}
         </select>
       </Field>
-      <pre className="mt-3 rounded-lg bg-paper p-3 text-[13px] break-all whitespace-pre-wrap">{command}</pre>
-      <div className="mt-3 flex flex-wrap gap-2">
+      <Command text={command}>
         <Button variant="primary" busy={busy} onClick={() => run(async () => { setAnswer(null); setAnswer(await tryRequest(user.id, path)); })}>Send request</Button>
-        <Button onClick={copy} icon={copied === "yes" ? <Check aria-hidden className="size-4" /> : <Copy aria-hidden className="size-4" />}><span aria-live="polite">{copied === "yes" ? "Copied" : "Copy command"}</span></Button>
-      </div>
-      {copied === "failed" && <p className="mt-2 text-signal">Your browser blocked copying. Select the command instead.</p>}
+      </Command>
       {error && <div className="mt-4"><Notice tone="signal" title="The request failed">{error}</Notice></div>}
       {answer && (
         <div className="mt-4">

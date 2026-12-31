@@ -54,6 +54,7 @@ The database credentials in `.env.example` and `docker-compose.yml` are for loca
 | `GET /api/templates/excel` | Anyone |
 | `GET /api/me` | Anyone signed in |
 | `GET /api/dev/users` | Anyone, in local development only |
+| `POST /api/mcp` | Anyone signed in; each tool checks their role in the project |
 | `GET /api/sysadmin/overview` | System Admin |
 | `POST /api/sysadmin/organizations` | System Admin |
 | `POST /api/sysadmin/users` | System Admin |
@@ -73,6 +74,8 @@ The database credentials in `.env.example` and `docker-compose.yml` are for loca
 | `GET /api/projects/:projectId/members/:memberId/daily-triage` | That member, or a Project Admin |
 
 The agents need an API key in `.env` for each provider in `system_model_registry`. Answer length limits are stored there too, so each database has its own: see [AI model limits](docs/ai-model-limits.md). Models never calculate dates: they propose names, links, durations and scores, and the scheduling engine does the rest.
+
+`POST /api/mcp` is a Model Context Protocol server. **Developer Access** in the app shows the command that connects Claude Code to it. Claude Code can then read boards, and add, edit and move work items as that user. It cannot delete anything or set dates.
 
 Sign-in is not implemented yet. `pnpm dev` starts the API with `--dev-auth`, which trusts the user id in the `x-user-id` header; the web app's role switcher sends it. Setting `ALLOW_DEV_AUTH="true"` in `.env` does the same for `pnpm --filter @hybrid-pm/api start`. This lets any caller act as any user, so both servers listen on 127.0.0.1 by default and the API refuses it when `NODE_ENV=production`. Without it, protected endpoints answer 401.
 

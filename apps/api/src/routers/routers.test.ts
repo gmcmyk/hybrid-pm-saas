@@ -196,3 +196,70 @@ describe("saving what the agents suggest", () => {
     expect((await apply(plan("2027-03-11", "2027-03-24"))).status).toBe(200);
   });
 });
+
+// Last, because it adds to the demo project.
+describe("MCP server", () => {
+  const rpc = async (user: string, method: string, params: object = {}) =>
+    (await call<{ result?: any; error?: { code: number } }>("POST", "/api/mcp", user, { jsonrpc: "2.0", id: 1, method, params })).body;
+  const use = async (role: string, name: string, args: object = {}) => {
+    const { result } = await rpc(as(role).id, "tools/call", { name, arguments: args });
+    const text: string = result.content[0].text;
+    return { isError: result.isError as boolean, text, data: result.isError ? null : JSON.parse(text) };
+  };
+  const project = "portal";
+
+  it("speaks the protocol", async () => {
+    const admin = as("project_admin").id;
+    expect((await rpc(admin, "initialize", { protocolVersion: "2025-06-18" })).result).toMatchObject({ protocolVersion: "2025-06-18", capabilities: { tools: {} } });
+    expect((await rpc(admin, "initialize", { protocolVersion: "1999-01-01" })).result.protocolVersion).toBe("2025-11-25");
+    const { tools } = (await rpc(admin, "tools/list")).result;
+    expect(tools.map((t: { name: string }) => t.name)).toEqual(["list_projects", "get_board", "get_work_item", "add_work_items", "update_work_item"]);
+    expect(tools.every((t: any) => t.inputSchema.type === "object")).toBe(true);
+    expect(JSON.stringify(tools)).not.toMatch(/start_date|due_date/);
+    expect((await rpc(admin, "nope")).error).toMatchObject({ code: -32601 });
+    expect((await rpc(admin, "tools/call", { name: "toString" })).error).toMatchObject({ code: -32602 });
+    expect((await call("POST", "/api/mcp", admin, { jsonrpc: "2.0", method: "notifications/initialized" })).status).toBe(202);
+    expect((await call("GET", "/api/mcp", admin)).status).toBe(405);
+  });
+
+  it("refuses strangers and other websites", async () => {
+    const payload = { jsonrpc: "2.0", id: 1, method: "tools/list" };
+    expect((await app.inject({ method: "POST", url: "/api/mcp", payload })).statusCode).toBe(401);
+    expect((await call("POST", "/api/mcp", "00000000-0000-4000-8000-000000000000", payload)).status).toBe(401);
+    const headers = { "x-user-id": as("project_admin").id, origin: "https://evil.example" };
+    expect((await app.inject({ method: "POST", url: "/api/mcp", headers, payload })).statusCode).toBe(403);
+    expect(await use("developer", "get_board", { project: "OTHER" })).toMatchObject({ isError: true });
+  });
+
+  it("adds, edits and moves work items, and the engine sets their dates", async () => {
+    const before = await workspace();
+    const sprint = before.sprints[0]!;
+    const { data } = await use("product_owner", "add_work_items", {
+      project, items: [{ title: "First", sprint_code: sprint.code, story_points: 3 }, { title: "Second", type: "bug", assignee_email: people.find((p) => p.name === "Jonas Weber")!.email }],
+    });
+    const [first, second] = data.added as [string, string];
+    expect(before.workItems.map((w) => w.code)).not.toContain(first);
+    const items = (await workspace()).workItems;
+    expect(items.find((w) => w.code === first)).toMatchObject({ title: "First", status: before.project.workflow.columns[0]!.key, derivedDueDate: sprint.endDate, releaseTrainCode: sprint.releaseTrainCode });
+    expect(items.find((w) => w.code === second)!.assigneeMemberId).toBe(as("project_manager").memberships[0]!.memberId);
+
+    const last = before.project.workflow.columns.at(-1)!.key;
+    expect((await use("developer", "update_work_item", { project, code: first, changes: { status: last } })).isError).toBe(false);
+    expect((await use("product_owner", "update_work_item", { project, code: first, changes: { title: "Renamed", sprint_code: null } })).isError).toBe(false);
+    expect((await use("developer", "get_work_item", { project, code: first })).data).toMatchObject({ title: "Renamed", status: last, sprintCode: null, storyPoints: 3 });
+  });
+
+  it("changes nothing when a request is not allowed or not valid", async () => {
+    const { workItems: before } = await workspace();
+    const code = before[0]!.code;
+    const update = (role: string, changes: object) => use(role, "update_work_item", { project, code, changes });
+    expect(await use("developer", "add_work_items", { project, items: [{ title: "No" }] })).toMatchObject({ isError: true });
+    expect(await update("developer", { status: before[0]!.status, title: "No" })).toMatchObject({ isError: true });
+    expect(await update("product_owner", { status: "nowhere" })).toMatchObject({ isError: true, text: expect.stringContaining("Use one of") });
+    expect(await update("product_owner", { due_date: "2027-01-01" })).toMatchObject({ isError: true });
+    expect(await update("product_owner", {})).toMatchObject({ isError: true });
+    expect(await update("product_owner", { parent_code: code })).toMatchObject({ isError: true, text: expect.stringContaining("contain itself") });
+    expect(await use("product_owner", "add_work_items", { project, items: [{ title: "Good" }, { title: "Bad", sprint_code: "SPR-99" }] })).toMatchObject({ isError: true });
+    expect((await workspace()).workItems).toEqual(before);
+  });
+});

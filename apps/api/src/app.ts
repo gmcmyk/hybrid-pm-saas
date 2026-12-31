@@ -6,6 +6,7 @@ import { z } from "zod";
 import { parseInput, ServiceError } from "./errors.js";
 import { agentsRouter } from "./routers/agents.router.js";
 import { devRouter } from "./routers/dev.router.js";
+import { mcpRouter } from "./routers/mcp.router.js";
 import { sysadminRouter } from "./routers/sysadmin.router.js";
 import { workspaceRouter } from "./routers/workspace.router.js";
 import { generateExcelTemplateBuffer, parseAndImportExcelWorkbook, TEMPLATE_FILE_NAME } from "./services/excelIngestion.js";
@@ -106,6 +107,7 @@ export async function buildApp({ allowDevAuth, webOrigin, logger = false }: AppO
   });
 
   await app.register(agentsRouter, { authenticate });
+  await app.register(mcpRouter, { authenticate, webOrigin });
   await app.register(sysadminRouter, { authenticate });
   await app.register(workspaceRouter, { authenticate });
   if (allowDevAuth) await app.register(devRouter);

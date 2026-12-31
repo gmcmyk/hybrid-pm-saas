@@ -658,7 +658,7 @@ async function findExistingCodes(
 }
 
 /** User ids of invited and active members, by lower-case email. */
-async function loadAssignableMembers(tx: Transaction, { organizationId, projectId }: ProjectScope) {
+export async function loadAssignableMembers(tx: Transaction, { organizationId, projectId }: ProjectScope) {
   const members = await tx
     .select({ userId: users.id, email: users.email, status: projectMembers.status })
     .from(projectMembers)
