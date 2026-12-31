@@ -21,6 +21,7 @@ import {
   type ReleaseTrainProposal,
   scheduleSprints,
   type ScheduleWarning,
+  toIsoDate,
 } from "@hybrid-pm/shared";
 import { z } from "zod";
 import { ServiceError } from "../errors.js";
@@ -36,7 +37,7 @@ const PlannerModelSchema = z.object({
     release_train_code: z.string(),
     name: z.string(),
     customer_value_objective: z.string(),
-    milestone_code: z.string(),
+    milestone_code: z.string().nullable(),
     business_value: score,
     time_criticality: score,
     risk_reduction: score,
@@ -46,7 +47,7 @@ const PlannerModelSchema = z.object({
     sprint_code: z.string(),
     name: z.string(),
     release_train_code: z.string(),
-    waterfall_task_code: z.string(),
+    waterfall_task_code: z.string().nullable(),
   })).describe("In the order they run"),
   assignments: z.array(z.object({
     work_item_code: z.string(),
@@ -62,6 +63,8 @@ const INSTRUCTIONS = `You are a SAFe release planner. Propose Agile Release Trai
 - Score each train from 1 to 10 for business value, time criticality, risk reduction and job size. The system calculates WSJF (Weighted Shortest Job First) from these scores and ranks the trains.
 - Give every sprint the train it belongs to and the waterfall task it supports. List a train's sprints in the order they run.
 - Assign each open work item to at most one sprint. Epics may span sprints: give them a train and a null sprint. Put items after the items that block them, and keep a sprint's story points within its capacity.
+- A project without milestones or waterfall tasks is planned in sprints only: use null for the milestone or waterfall task. Its sprints run one after another across all trains.
+- Keep sprint planning, sprint review and retrospective items in the sprint they are for.
 - Reuse existing trains and sprints by their code where they fit. New trains continue the ART-1 numbering and new sprints the SPR-1 numbering.
 - Do not state or work out calendar dates. The system calculates them and checks them against the milestones.`;
 
@@ -74,8 +77,8 @@ export async function proposeReleaseTrainsAndSprints({ projectId }: { projectId:
   const plan = await loadPlan(db, context.scope);
   const done = doneStatus(context.project);
   const openItems = plan.items.filter((i) => i.status !== done);
-  if (plan.tasks.length === 0 || openItems.length === 0) {
-    throw new ServiceError(409, "nothing_to_plan", "The project needs waterfall tasks and open work items first");
+  if (openItems.length === 0) {
+    throw new ServiceError(409, "nothing_to_plan", "The project has no open work items to plan");
   }
 
   const { output, problems } = await generateStructured(context, {
@@ -172,7 +175,7 @@ export async function applyReleaseTrainPlan(input: {
         name: t.name,
         customerValueObjective: t.customerValueObjective,
         wsjfScore: t.wsjfScore.toFixed(2),
-        targetMilestoneId: milestoneIds.get(t.milestoneCode) ?? null,
+        targetMilestoneId: milestoneIds.get(t.milestoneCode ?? "") ?? null,
       };
       const [saved] = await tx
         .insert(releaseTrains)
@@ -185,7 +188,7 @@ export async function applyReleaseTrainPlan(input: {
       const values = {
         name: s.name,
         releaseTrainId: trainIds.get(s.releaseTrainCode) ?? null,
-        waterfallTaskId: taskIds.get(s.waterfallTaskCode) ?? null,
+        waterfallTaskId: taskIds.get(s.waterfallTaskCode ?? "") ?? null,
       };
       const [saved] = await tx
         .insert(sprints)
@@ -265,13 +268,17 @@ function findProposalProblems(output: PlannerOutput, plan: Plan, openCodes: Read
 
   if (output.release_trains.length === 0) problems.push("Propose at least one release train");
   for (const t of output.release_trains) {
-    if (!milestoneCodes.has(t.milestone_code)) problems.push(`Unknown milestone ${t.milestone_code}`);
+    if (t.milestone_code === null ? milestoneCodes.size > 0 : !milestoneCodes.has(t.milestone_code)) {
+      problems.push(t.milestone_code === null ? `${t.release_train_code} needs a milestone` : `Unknown milestone ${t.milestone_code}`);
+    }
     const scores = [t.business_value, t.time_criticality, t.risk_reduction, t.job_size];
     if (scores.some((s) => s < 1 || s > 10)) problems.push(`Scores of ${t.release_train_code} must be from 1 to 10`);
   }
   for (const s of output.sprints) {
     if (!trainCodes.has(s.release_train_code)) problems.push(`Sprint ${s.sprint_code} names unknown train ${s.release_train_code}`);
-    if (!taskCodes.has(s.waterfall_task_code)) problems.push(`Sprint ${s.sprint_code} names unknown waterfall task ${s.waterfall_task_code}`);
+    if (s.waterfall_task_code === null ? taskCodes.size > 0 : !taskCodes.has(s.waterfall_task_code)) {
+      problems.push(s.waterfall_task_code === null ? `Sprint ${s.sprint_code} needs a waterfall task` : `Sprint ${s.sprint_code} names unknown waterfall task ${s.waterfall_task_code}`);
+    }
   }
   for (const a of output.assignments) {
     if (!openCodes.has(a.work_item_code)) problems.push(`${a.work_item_code} is not an open work item`);
@@ -292,10 +299,14 @@ function evaluateProposal(output: PlannerOutput, plan: Plan, cadenceDays: number
   const existingTrains = new Set(plan.trains.map((t) => t.externalCode));
   const proposedSprints = new Map(output.sprints.map((s) => [s.sprint_code, s]));
 
-  // Existing sprints keep their dates. New ones follow the last existing sprint of their train.
+  const taskOf = (code: string | null) => (code === null ? undefined : taskByCode.get(code));
+  // Trains run side by side when waterfall tasks place them in time. Without any, all sprints share one line.
+  const oneLine = plan.tasks.length === 0;
+
+  // Existing sprints keep their dates. New ones follow the last existing sprint of their line.
   const lastEnd = new Map<string | null, string>();
   for (const s of plan.sprints) {
-    const train = proposedSprints.get(s.externalCode)?.release_train_code ?? plan.codeOf(s.releaseTrainId);
+    const train = oneLine ? null : proposedSprints.get(s.externalCode)?.release_train_code ?? plan.codeOf(s.releaseTrainId);
     const latest = lastEnd.get(train);
     if (!latest || s.endDate > latest) lastEnd.set(train, s.endDate);
   }
@@ -304,8 +315,8 @@ function evaluateProposal(output: PlannerOutput, plan: Plan, cadenceDays: number
       .filter((s) => !existingSprints.has(s.sprint_code))
       .map((s) => ({
         id: s.sprint_code,
-        releaseTrainId: s.release_train_code,
-        earliestStart: taskByCode.get(s.waterfall_task_code)?.plannedStart ?? null,
+        releaseTrainId: oneLine ? null : s.release_train_code,
+        earliestStart: taskOf(s.waterfall_task_code)?.plannedStart ?? toIsoDate(new Date()),
       })),
     cadenceDays,
     lastEnd,
@@ -313,13 +324,13 @@ function evaluateProposal(output: PlannerOutput, plan: Plan, cadenceDays: number
   const sprintPlan = output.sprints.map((s) => {
     const existing = existingSprints.get(s.sprint_code);
     const range = existing ? { start: existing.startDate, end: existing.endDate } : newRanges.get(s.sprint_code);
-    if (!range) throw new Error(`Sprint ${s.sprint_code} has no dates`); // Its waterfall task always has a start.
+    if (!range) throw new Error(`Sprint ${s.sprint_code} has no dates`); // It always has an earliest start.
     return {
       code: s.sprint_code,
       name: s.name,
       releaseTrainCode: s.release_train_code,
       waterfallTaskCode: s.waterfall_task_code,
-      milestoneCode: plan.codeOf(taskByCode.get(s.waterfall_task_code)?.milestoneId ?? null) ?? "",
+      milestoneCode: plan.codeOf(taskOf(s.waterfall_task_code)?.milestoneId ?? null),
       startDate: range.start,
       endDate: range.end,
       isNew: !existing,

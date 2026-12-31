@@ -210,7 +210,7 @@ export function ProposalDialog({ proposal: p, onClose, onApplied }: {
           <section key={t.code} data-entity={t.code}>
             <h3 className="flex flex-wrap items-baseline gap-x-3 border-b-2 border-ink pb-2 text-xl">
               <span className="rounded-lg bg-ink px-2 text-on-ink" title="WSJF score">{t.wsjfScore}</span>
-              {t.name} <span className="text-base font-normal text-ink-soft"><EntityLink newTab id={t.code} />, {t.isNew ? "new" : "existing"}, for <EntityLink newTab id={t.milestoneCode} /></span>
+              {t.name} <span className="text-base font-normal text-ink-soft"><EntityLink newTab id={t.code} />, {t.isNew ? "new" : "existing"}{t.milestoneCode && <>, for <EntityLink newTab id={t.milestoneCode} /></>}</span>
             </h3>
             <p className="mt-2">{t.customerValueObjective}</p>
             <p className="text-sm text-ink-soft">
@@ -220,7 +220,7 @@ export function ProposalDialog({ proposal: p, onClose, onApplied }: {
               {p.sprints.filter((s) => s.releaseTrainCode === t.code).map((s) => (
                 <div key={s.code} data-entity={s.code} className="bg-paper p-3">
                   <p className="font-semibold">{s.name} <span className="font-normal text-ink-soft"><EntityLink newTab id={s.code} />{s.isNew && ", new"}</span></p>
-                  <p className="text-sm">{shortDate(s.startDate)} to {shortDate(s.endDate)}, supports <EntityLink newTab id={s.waterfallTaskCode} /></p>
+                  <p className="text-sm">{shortDate(s.startDate)} to {shortDate(s.endDate)}{s.waterfallTaskCode && <>, supports <EntityLink newTab id={s.waterfallTaskCode} /></>}</p>
                   {itemList(itemsIn(t.code, s.code))}
                 </div>
               ))}

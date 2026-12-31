@@ -54,7 +54,7 @@ export function Board({ title, sprintCode, startWith = "everyone" }: { title: st
       </div>
       {error && <div className="mb-3"><Notice tone="signal" title="The card was not moved">{error}</Notice></div>}
       <div className="relative overflow-x-auto pb-3" tabIndex={0} role="region" aria-label="Board columns">
-        <div className="grid auto-cols-[minmax(14.5rem,1fr)] grid-flow-col gap-3">
+        <div className="grid auto-cols-[minmax(10rem,1fr)] grid-flow-col gap-2">
           {project.workflow.columns.map((column) => {
             const items = cards.filter((c) => c.status === column.key);
             return (

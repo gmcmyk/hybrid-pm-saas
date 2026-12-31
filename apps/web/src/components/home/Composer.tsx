@@ -36,7 +36,7 @@ export function Composer({ text, onText, onSend, onFile, busy, coaching, capabil
     >
       <textarea
         autoFocus aria-label="Your prompt" rows={2} maxLength={20000} value={text} onChange={(e) => onText(e.target.value)}
-        placeholder={coaching ? "Tell the coach about the project" : canImport ? "Ask about risks, release trains or your day, or describe a project" : "Ask about risks, release trains or your day"}
+        placeholder={coaching ? "Tell the coach about the project" : "Ask anything about this project"}
         title={PROMPT_KEYS_HINT} onKeyDown={(e) => onPromptKeyDown(e, onSend)}
         className="field-sizing-content block max-h-56 min-h-16 w-full resize-none px-1.5 py-1 text-base outline-none"
       />

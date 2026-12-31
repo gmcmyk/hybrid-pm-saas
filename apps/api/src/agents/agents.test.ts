@@ -9,7 +9,7 @@ import { parseAndImportExcelWorkbook, SHEETS } from "../services/excelIngestion.
 import { generateMemberDailyBriefing } from "./dailyTriage.js";
 import { suggestExcelRepairs } from "./excelNormalizer.js";
 import { commitCoachDraftToProject, runMethodologyCoachStep } from "./methodologyCoach.js";
-import { proposeReleaseTrainsAndSprints } from "./releaseTrainPlanner.js";
+import { applyReleaseTrainPlan, proposeReleaseTrainsAndSprints } from "./releaseTrainPlanner.js";
 
 /**
  * Only the model itself is replaced, so generateObject still turns the schemas into JSON Schema
@@ -343,6 +343,27 @@ describe("releaseTrainPlanner", () => {
     expect(await db.select().from(workItems).where(eq(workItems.projectId, projectId))).toEqual(before);
   });
 
+  it("plans a project without milestones or waterfall tasks, one sprint after another", async () => {
+    const { projectId } = await newProject();
+    const sprint = { release_train_code: null, waterfall_task_code: null, start_date: "2030-01-06", end_date: "2030-01-19" };
+    await commitCoachDraftToProject({ projectId, draftWorkbook: {
+      sprints: [{ ...sprint, sprint_code: "SPR-1", name: "Sprint 1" }],
+      work_items: ["TSK-1", "TSK-2", "TSK-3"].map((work_item_code) => ({ work_item_code, type: "task", title: "T" })),
+    } });
+    const plain = (code: string) => ({ ...train(code, [5, 5, 5, 5]), milestone_code: null });
+    const next = (code: string, release_train_code: string) => ({ sprint_code: code, name: code, release_train_code, waterfall_task_code: null });
+    llm.answers.push({
+      summary: "", release_trains: [plain("ART-1"), plain("ART-2")],
+      sprints: [next("SPR-1", "ART-1"), next("SPR-2", "ART-1"), next("SPR-3", "ART-2")],
+      assignments: [{ work_item_code: "TSK-1", release_train_code: "ART-2", sprint_code: "SPR-3" }],
+    });
+    const proposal = await proposeReleaseTrainsAndSprints({ projectId });
+    expect(proposal.sprints.map((s) => [s.startDate, s.endDate, s.waterfallTaskCode, s.milestoneCode])).toEqual([
+      ["2030-01-06", "2030-01-19", null, null], ["2030-01-20", "2030-02-02", null, null], ["2030-02-03", "2030-02-16", null, null],
+    ]);
+    expect(await applyReleaseTrainPlan({ projectId, plan: proposal })).toMatchObject({ releaseTrains: 2, sprints: 3, workItems: 1 });
+  });
+
   it("refuses a proposal that still names unknown codes after a retry", async () => {
     const { projectId } = await plannedProject();
     const bad = {
@@ -358,6 +379,30 @@ describe("releaseTrainPlanner", () => {
 const briefingAnswer = (...codes: string[]) => ({
   next_actions: codes.map((work_item_code) => ({ work_item_code, next_action: `Do ${work_item_code}` })),
   standup: { yesterday: "Y", today: "T", blockers: "B" },
+});
+
+describe("projectAssistant", () => {
+  it("answers from the project, hides names from the model and refuses invented dates", async () => {
+    const { projectId } = await plannedProject();
+    const app = await buildApp({ allowDevAuth: true });
+    const ask = (user: string) => app.inject({
+      method: "POST", url: `/api/projects/${projectId}/agents/assistant/ask`, headers: { "x-user-id": user },
+      payload: { conversationHistory: [{ role: "user", content: "Who works on US-1, and when is it due?" }] },
+    });
+    llm.answers.push({ answer: "[PERSON_1] works on US-1, due 2027-02-24." });
+    const good = await ask(devUserId);
+    expect(good.statusCode).toBe(200);
+    expect(good.json().answer).toMatch(/^(Petra Manager|Dana Developer) works on US-1, due 2027-02-24\.$/);
+    expect(llm.calls[0]!.modelId).toBe("fast-model");
+    expect(llm.calls[0]!.prompt).toContain("US-2");
+    expect(llm.calls[0]!.prompt).not.toMatch(/Petra|Dana/);
+
+    llm.answers.push({ answer: "It is due 2031-01-01." }, { answer: "It is due 2031-01-01." });
+    const invented = await ask(devUserId);
+    expect([invented.statusCode, invented.json().error]).toEqual([502, "ai_unreliable_answer"]);
+    expect((await ask("00000000-0000-4000-8000-000000000000")).statusCode).toBe(403);
+    await app.close();
+  });
 });
 
 describe("dailyTriage", () => {

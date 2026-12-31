@@ -201,7 +201,8 @@ export interface ReleaseTrainProposal {
     code: string;
     name: string;
     customerValueObjective: string;
-    milestoneCode: string;
+    /** Null when the project has no milestones. */
+    milestoneCode: string | null;
     wsjfScore: number;
     wsjfInputs: WsjfInputs;
     isNew: boolean;
@@ -210,8 +211,9 @@ export interface ReleaseTrainProposal {
     code: string;
     name: string;
     releaseTrainCode: string;
-    waterfallTaskCode: string;
-    milestoneCode: string;
+    /** Null when the project has no waterfall tasks. */
+    waterfallTaskCode: string | null;
+    milestoneCode: string | null;
     startDate: string;
     endDate: string;
     isNew: boolean;
@@ -244,7 +246,7 @@ export const ReleaseTrainPlanSchema = z.object({
         code: z.string().trim().min(1),
         name: z.string().trim().min(1),
         customerValueObjective: z.string(),
-        milestoneCode: z.string(),
+        milestoneCode: z.string().nullable(),
         wsjfInputs: z.object({
           businessValue: wsjfScore,
           timeCriticality: wsjfScore,
@@ -261,7 +263,7 @@ export const ReleaseTrainPlanSchema = z.object({
         code: z.string().trim().min(1),
         name: z.string().trim().min(1),
         releaseTrainCode: z.string(),
-        waterfallTaskCode: z.string(),
+        waterfallTaskCode: z.string().nullable(),
         /** The dates that were reviewed. Saving fails if they no longer match the engine's. */
         startDate: z.string(),
         endDate: z.string(),

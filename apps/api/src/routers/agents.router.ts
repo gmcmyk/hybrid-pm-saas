@@ -8,10 +8,12 @@ import {
   ConversationHistorySchema,
   runMethodologyCoachStep,
 } from "../agents/methodologyCoach.js";
+import { answerProjectQuestion } from "../agents/projectAssistant.js";
 import { applyReleaseTrainPlan, proposeReleaseTrainsAndSprints } from "../agents/releaseTrainPlanner.js";
 import { parseInput, ServiceError } from "../errors.js";
 import { importRepairedSheets } from "../services/excelIngestion.js";
 import { requireProjectPermission } from "../services/projectGovernance.js";
+import { getWorkspace } from "../services/projectWorkspace.js";
 
 const projectParams = z.object({ projectId: z.uuid() });
 const memberParams = z.object({ projectId: z.uuid(), memberId: z.uuid() });
@@ -19,6 +21,7 @@ const stepBody = z.strictObject({
   conversationHistory: ConversationHistorySchema,
   currentDraftWorkbook: DraftWorkbookSchema.optional(),
 });
+const askBody = z.strictObject({ conversationHistory: ConversationHistorySchema });
 const commitBody = z.strictObject({ draftWorkbook: DraftWorkbookSchema });
 const repairBody = z.strictObject({ rawSheetsJson: RawSheetsSchema, validationErrors: ImportErrorsSchema });
 
@@ -70,6 +73,15 @@ export async function agentsRouter(
   app.post("/api/projects/:projectId/agents/planning/apply-trains", largeBody, async (request) => {
     const projectId = await authorizePlanner(request, { allowBacklogEditors: true });
     return applyReleaseTrainPlan({ projectId, plan: parseInput(ReleaseTrainPlanSchema, request.body) });
+  });
+
+  /** Answers from what the member can see, so the plan is loaded with their own access. */
+  app.post("/api/projects/:projectId/agents/assistant/ask", largeBody, async (request) => {
+    const actingUserId = authenticate(request);
+    const { projectId } = parseInput(projectParams, request.params);
+    const access = await requireProjectPermission({ actingUserId, projectId }, "project:view");
+    const { conversationHistory } = parseInput(askBody, request.body);
+    return answerProjectQuestion({ workspace: await getWorkspace(access), conversationHistory });
   });
 
   /** Members see their own briefing; Project Admins see anyone's. */

@@ -99,6 +99,8 @@ export function createApiClient(userId: string) {
     saveRolePermissions: (projectId: string, roleId: string, permissions: ProjectPermission[]) =>
       write<{ id: string }>("PATCH", `/projects/${projectId}/roles/${roleId}`, { permissions }),
     saveKanban: (projectId: string, config: KanbanConfig) => write<WorkflowConfig>("PATCH", `/projects/${projectId}/kanban`, config),
+    saveDescription: (projectId: string, description: string) =>
+      write<{ description: string | null }>("PATCH", `/projects/${projectId}/description`, { description }),
     saveSprintCadence: (projectId: string, sprintCadenceDays: number) =>
       write<{ sprintCadenceDays: number }>("PATCH", `/projects/${projectId}/sprint-cadence`, { sprintCadenceDays }),
     saveAiConfig: (projectId: string, patch: ProjectAiConfigPatch) => write<ProjectAiConfig>("PATCH", `/projects/${projectId}/ai-config`, patch),
@@ -115,6 +117,8 @@ export function createApiClient(userId: string) {
       write<ImportResult>("POST", `/projects/${projectId}/agents/excel/apply-repairs`, { rawSheetsJson, patches }, [422]),
 
     // AI agents
+    askAssistant: (projectId: string, conversationHistory: AgentMessage[]) =>
+      write<{ answer: string }>("POST", `/projects/${projectId}/agents/assistant/ask`, { conversationHistory }),
     coachStep: (projectId: string, conversationHistory: AgentMessage[], currentDraftWorkbook: DraftWorkbook) =>
       write<CoachResponse>("POST", `/projects/${projectId}/agents/coach/step`, { conversationHistory, currentDraftWorkbook }),
     coachCommit: (projectId: string, draftWorkbook: DraftWorkbook) =>

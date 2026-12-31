@@ -1,6 +1,6 @@
 import type { CurrentUser, ProjectMembership, Workspace } from "@hybrid-pm/shared";
 import { describe, expect, it } from "vitest";
-import { describeSprintLoad, detectIntent, sprintLoad, summarizeRisks } from "./assistant";
+import { describeSprintLoad, detectIntent, hasPlan, sprintLoad, summarizeReleases, summarizeRisks } from "./assistant";
 import { entitiesOf, splitCodes, splitDescription } from "./entities";
 import { parsePins, type Pin, togglePin } from "./pins";
 import { decodeSegment, projectIdIn, projectViews } from "./paths";
@@ -107,14 +107,29 @@ describe("pins", () => {
 });
 
 describe("assistant", () => {
-  it("routes the starter prompts and leaves the rest alone", () => {
-    expect(detectIntent("Show paid milestone risks")).toBe("risks");
+  it("routes commands, and leaves questions to the assistant", () => {
     expect(detectIntent("Build a new project with AI")).toBe("coach");
     expect(detectIntent("Plan Release Trains by WSJF")).toBe("plan_trains");
-    expect(detectIntent("Show the release trains")).toBe("trains");
-    expect(detectIntent("Summarize my tasks today")).toBe("triage");
     expect(detectIntent("Import my Excel file")).toBe("import");
-    expect(detectIntent("Tell me a joke")).toBeNull();
+    for (const question of ["Which sprint has US-5?", "What is the plan for sprint 2", "Can you build a plan?", "Summarize the release trains", "Why was the Excel import empty"]) {
+      expect(detectIntent(question)).toBeNull();
+    }
+  });
+  it("knows a plan without milestones, and dates each release by the sprints its work is in", () => {
+    const plan = workspace({
+      releaseTrains: [{ code: "ART-1", name: "Later" }, { code: "ART-2", name: "Sooner" }, { code: "ART-3", name: "Idle" }] as Workspace["releaseTrains"],
+      sprints: [{ code: "S1", startDate: "2027-01-01", endDate: "2027-01-14" }, { code: "S2", startDate: "2027-01-15", endDate: "2027-01-28" }] as Workspace["sprints"],
+      workItems: [
+        item("A", { releaseTrainCode: "ART-1", sprintCode: "S1", storyPoints: 2, status: "done" }), item("B", { releaseTrainCode: "ART-1", sprintCode: "S2", storyPoints: 3 }),
+        item("C", { releaseTrainCode: "ART-2", sprintCode: "S1" }),
+      ],
+    });
+    expect(summarizeReleases(plan)).toMatchObject([
+      { code: "ART-2", end: "2027-01-14" },
+      { code: "ART-1", start: "2027-01-01", end: "2027-01-28", sprintCodes: ["S1", "S2"], points: 5, total: 2, finished: 1 },
+      { code: "ART-3", start: null, total: 0 },
+    ]);
+    expect([hasPlan(plan), hasPlan(workspace({}))]).toEqual([true, false]);
   });
   it("reports late paid milestones and overruns", () => {
     const text = summarizeRisks(workspace({

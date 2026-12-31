@@ -200,7 +200,8 @@ function datedDraft(output: CoachModelOutput, cadenceDays: number, canSchedule: 
     ? scheduleSprints(
         output.sprints.map((s) => ({
           id: s.sprint_code,
-          releaseTrainId: s.release_train_code,
+          // Without waterfall tasks to place the trains in time, one team runs every sprint in turn.
+          releaseTrainId: output.waterfall_tasks.length > 0 ? s.release_train_code : null,
           earliestStart: (s.waterfall_task_code && taskRanges.get(s.waterfall_task_code)?.start) || output.project_start_date,
         })),
         cadenceDays,

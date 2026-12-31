@@ -4,21 +4,45 @@ import { days, points, shortDate } from "./format";
 
 export type Intent = "import" | "plan_trains" | "trains" | "coach" | "risks" | "triage";
 
+/** Typed commands with a tool of their own. The other intents come from the starter buttons. */
 const RULES: [Intent, RegExp][] = [
-  ["import", /\b(import|upload|excel|xlsx|spreadsheet|workbook)\b/i],
-  ["plan_trains", /\b(re-?plan|plan|propose|regroup|rebalance)\b.*\b(trains?|sprints?|wsjf)\b/i],
-  ["trains", /\b(trains?|wsjf|sprints?)\b/i],
-  ["coach", /\b(new|build|start|create|draft|design|set up)\b.*\b(project|plan)\b/i],
-  ["risks", /\b(risks?|risky|late|overruns?|overdue|slip\w*|paid|payments?|milestones?|gantt|timeline|critical)\b/i],
-  ["triage", /\b(my (tasks?|work|day|focus)|today|stand-?up|triage|briefing|priorit(y|ies)|what should i)\b/i],
+  ["import", /^(please )?(import|upload)\b/i],
+  ["plan_trains", /^(please )?(re-?plan|plan|propose|regroup|rebalance)\b.*\b(trains?|sprints?|wsjf)\b/i],
+  ["coach", /^(please )?(build|start|create|draft|design|set up)\b.*\b(project|plan)\b/i],
 ];
+const QUESTION = /\?\s*$|^(what|which|who|whose|when|where|why|how|is|are|do|does|did|can|could|should|will|would|has|have)\b/i;
 
-/** Null when no agent or view covers the prompt. */
-export const detectIntent = (prompt: string): Intent | null => RULES.find(([, pattern]) => pattern.test(prompt))?.[0] ?? null;
+/** Null for anything that is not a command, which goes to the assistant. */
+export const detectIntent = (prompt: string): Intent | null =>
+  QUESTION.test(prompt.trim()) ? null : RULES.find(([, pattern]) => pattern.test(prompt.trim()))?.[0] ?? null;
+
+/** Sprints alone are a plan: a Kanban project has no milestones. */
+export const hasPlan = ({ milestones, sprints, workItems }: Workspace) => milestones.length + sprints.length + workItems.length > 0;
+
+/** Where each release train stands, by the sprints its work is in. In the order they start. */
+export function summarizeReleases(workspace: Workspace) {
+  const done = workspace.project.workflow.columns.at(-1)?.key;
+  return workspace.releaseTrains
+    .map((train) => {
+      const items = workspace.workItems.filter((w) => w.releaseTrainCode === train.code && w.type !== "epic" && w.type !== "function");
+      const used = new Set(items.map((w) => w.sprintCode));
+      const sprints = workspace.sprints.filter((s) => used.has(s.code));
+      return {
+        ...train,
+        start: sprints.map((s) => s.startDate).sort()[0] ?? null,
+        end: sprints.map((s) => s.endDate).sort().at(-1) ?? null,
+        sprintCodes: sprints.map((s) => s.code),
+        points: items.reduce((sum, w) => sum + (w.storyPoints ?? 0), 0),
+        total: items.length,
+        finished: items.filter((w) => w.status === done).length,
+      };
+    })
+    .sort((a, b) => (a.end ?? "9999").localeCompare(b.end ?? "9999") || a.code.localeCompare(b.code, undefined, { numeric: true }));
+}
 
 /** What threatens the paid milestones, straight from the scheduling engine's results. */
 export function summarizeRisks({ milestones, workItems, scheduleWarnings }: Workspace): string {
-  if (milestones.length === 0) return "There is no plan in this project yet, so there is nothing to check.";
+  if (milestones.length === 0) return "This project has no milestones, so no deadline or payment is at risk. Add milestones to track them.";
   const paid = milestones.filter((m) => m.isPaidDeliverable);
   const lines = paid.map((m) => {
     const slip = m.derivedCompletionDate ? daysBetween(m.plannedDate, m.derivedCompletionDate) : null;

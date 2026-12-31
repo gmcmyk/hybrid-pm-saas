@@ -5,10 +5,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Button, Notice } from "@/components/ui";
 import { LinkedText } from "@/components/ui/EntityLink";
 import { errorMessage } from "@/lib/apiClient";
-import { detectIntent, type Intent, summarizeRisks, summarizeTrains } from "@/lib/assistant";
+import { detectIntent, hasPlan, type Intent, summarizeRisks, summarizeTrains } from "@/lib/assistant";
 import { getBriefing } from "@/lib/briefing";
 import { askCoach, codesInDraft, EMPTY_CONVERSATION, loadCoach, saveCoach } from "@/lib/coach";
-import { entitiesOf, splitCodes } from "@/lib/entities";
 import { readableDates } from "@/lib/format";
 import { myTasks, openWork } from "@/lib/priorities";
 import { useSession } from "@/lib/session";
@@ -47,7 +46,7 @@ export function HomeCanvas({ inProject = false }: { inProject?: boolean }) {
     ...(turn.artifact && { artifact: turn.artifact }),
   }));
 
-  /** Each intent goes to the agent or view that covers it. There is no general-purpose chat behind this box. */
+  /** Commands and starters go to the agent or view that covers them. Everything else is a question for the assistant. */
   const answer = async (prompt: string, intent: Intent | null, isStarter: boolean): Promise<void> => {
     const mayPlanTrains = can("backlog:edit", "plan:edit");
     if (intent !== "coach") change({ coaching: false });
@@ -97,13 +96,10 @@ export function HomeCanvas({ inProject = false }: { inProject?: boolean }) {
         return say({ text: messages.at(-1)!.content, artifact: { kind: "coach" } });
       }
       case null: {
-        const entities = entitiesOf(workspace);
-        const code = splitCodes(prompt, entities.keys()).find((p) => p.isCode)?.text;
-        const entity = code ? entities.get(code) : undefined;
-        if (!entity) {
-          return say({ text: "I cannot answer that yet. I can show what threatens your milestones, rank or plan release trains, brief you on your day, import a workbook, or draft a plan with you. You can also ask about a code, such as one from your board." });
-        }
-        return say({ text: `${entity.code} is “${entity.name}”. Select the code to open it.`, ...((entity.type === "milestone" || entity.type === "task") && { artifact: { kind: "gantt" } }) });
+        change({ pending: "Reading the project." });
+        const earlier = turns.filter((t) => !t.failed).map((t) => ({ role: t.role, content: t.text }));
+        const { answer: reply } = await api.askAssistant(project.id, [...earlier, { role: "user", content: prompt }]);
+        return say({ text: readableDates(reply) });
       }
     }
   };
@@ -252,7 +248,7 @@ function Greeting() {
   const overdue = priorities.filter((p) => p.isOverdue).length;
   const overruns = workspace.scheduleWarnings.length;
   const status =
-    workspace.milestones.length === 0 ? `${workspace.project.name} has no plan yet.`
+    !hasPlan(workspace) ? `${workspace.project.name} has no plan yet.`
     : watching.length === 0 ? `You have ${priorities.length} open ${priorities.length === 1 ? "item" : "items"} in ${workspace.project.name}${overdue > 0 ? `, ${overdue} overdue` : ""}.`
     : `${workspace.project.name} has ${overruns === 0 ? "no schedule overruns" : `${overruns} schedule ${overruns === 1 ? "overrun" : "overruns"}`} and ${overdue} overdue work ${overdue === 1 ? "item" : "items"}.`;
   return (
