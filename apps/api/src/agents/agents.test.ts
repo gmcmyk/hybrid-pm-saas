@@ -15,7 +15,7 @@ import { proposeReleaseTrainsAndSprints } from "./releaseTrainPlanner.js";
  * Only the model itself is replaced, so generateObject still turns the schemas into JSON Schema
  * and validates each answer. `answers` are returned in order; `calls` records what was sent.
  */
-const llm = vi.hoisted(() => ({ answers: [] as unknown[], calls: [] as { modelId: string; prompt: string; schema: unknown }[] }));
+const llm = vi.hoisted(() => ({ answers: [] as unknown[], cutOff: false, calls: [] as { modelId: string; prompt: string; schema: unknown }[] }));
 vi.mock("../services/aiClient.js", async () => {
   const { MockLanguageModelV4 } = await import("ai/test");
   return {
@@ -26,9 +26,10 @@ vi.mock("../services/aiClient.js", async () => {
           const schema = options.responseFormat?.type === "json" ? options.responseFormat.schema : undefined;
           llm.calls.push({ modelId, prompt: JSON.stringify(options.prompt), schema });
           if (llm.answers.length === 0) throw new Error("Unexpected AI call");
+          const text = JSON.stringify(llm.answers.shift());
           return {
-            content: [{ type: "text", text: JSON.stringify(llm.answers.shift()) }],
-            finishReason: { unified: "stop", raw: undefined },
+            content: [{ type: "text", text: llm.cutOff ? text.slice(0, -10) : text }],
+            finishReason: { unified: llm.cutOff ? "length" : "stop", raw: undefined },
             usage: {
               inputTokens: { total: 1, noCache: 1, cacheRead: undefined, cacheWrite: undefined },
               outputTokens: { total: 1, text: 1, reasoning: undefined },
@@ -408,6 +409,14 @@ describe("agent routes", () => {
     const failed = await post("planning/propose-trains", adminUserId);
     expect(failed.statusCode).toBe(502);
     expect(failed.json()).toEqual({ error: "ai_failed", message: "The AI model did not return a usable answer. Try again." });
+
+    llm.cutOff = true;
+    llm.answers.push(coachAnswer());
+    const cutOff = await post("coach/step", adminUserId, { conversationHistory: history });
+    llm.cutOff = false;
+    expect(cutOff.statusCode).toBe(502);
+    expect(cutOff.json()).toMatchObject({ error: "ai_answer_too_long" });
+    expect(log).toHaveBeenCalledWith(expect.stringContaining("finish reason: length"));
     log.mockRestore();
     await app.close();
   });

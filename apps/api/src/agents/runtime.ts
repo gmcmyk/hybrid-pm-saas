@@ -8,13 +8,14 @@ import {
   type Redactor,
   resolveModelForCapability,
 } from "@hybrid-pm/shared";
-import { generateObject, type LanguageModel } from "ai";
+import { generateObject, type LanguageModel, NoObjectGeneratedError } from "ai";
 import type { z } from "zod";
 import { ServiceError } from "../errors.js";
 import { createAiModelClient } from "../services/aiClient.js";
 import type { ProjectScope } from "../services/projectGovernance.js";
 
-const TIMEOUT_MS = 120_000;
+/** Long enough for a full-length answer: 16,384 tokens can take about two minutes. */
+const TIMEOUT_MS = 240_000;
 
 export interface AgentContext {
   scope: ProjectScope;
@@ -91,7 +92,17 @@ export async function generateStructured<S extends z.ZodType>(
     } catch (error) {
       // Only the error's name and message: SDK errors also carry the prompt, which holds project data.
       const reason = error instanceof Error ? `${error.name}: ${error.message}` : "unknown error";
-      console.error(`AI call "${request.schemaName}" failed: ${reason}`);
+      const ended = NoObjectGeneratedError.isInstance(error)
+        ? ` (finish reason: ${error.finishReason ?? "unknown"}, output tokens: ${error.usage?.outputTokens ?? "unknown"} of ${context.maxOutputTokens})`
+        : "";
+      console.error(`AI call "${request.schemaName}" failed: ${reason}${ended}`);
+      if (NoObjectGeneratedError.isInstance(error) && error.finishReason === "length") {
+        throw new ServiceError(
+          502,
+          "ai_answer_too_long",
+          "The answer was too long, so it was cut off. Ask for a smaller change, or ask a System Admin to raise the model's token limit.",
+        );
+      }
       throw new ServiceError(502, "ai_failed", "The AI model did not return a usable answer. Try again.");
     }
   };
