@@ -61,3 +61,25 @@ export function myTasks(workspaces: readonly Workspace[], today: string, keep = 
 export const canEditPlan = (membership: ProjectMembership) => membership.isProjectAdmin || membership.permissions.includes("plan:edit");
 /** System Admins create projects. Plan editors draft into a project they already have. */
 export const canStartProject = (user: CurrentUser) => user.isSystemAdmin || user.memberships.some(canEditPlan);
+
+export type NewProjectStep =
+  /** Only a System Admin can create a project, so someone else must switch or ask. */
+  | { step: "switch"; admin: CurrentUser | undefined }
+  | { step: "create" }
+  /** The project exists, but someone else plans it. */
+  | { step: "handOff"; planner: CurrentUser; project: ProjectMembership }
+  | { step: "plan"; project: ProjectMembership };
+
+/** Where someone is in creating a project. `projectId` is the project the page was opened for, if any. */
+export function newProjectStep(user: CurrentUser, users: readonly CurrentUser[], projectId: string | null): NewProjectStep {
+  const planned = (person: CurrentUser) => person.memberships.find((m) => m.projectId === projectId && canEditPlan(m));
+  const own = planned(user);
+  if (own) return { step: "plan", project: own };
+  const planners = users.flatMap((planner) => {
+    const project = planned(planner);
+    return project ? [{ planner, project }] : [];
+  });
+  const next = planners.find((p) => p.project.isProjectAdmin) ?? planners[0];
+  if (next) return { step: "handOff", ...next };
+  return user.isSystemAdmin ? { step: "create" } : { step: "switch", admin: users.find((u) => u.isSystemAdmin) };
+}

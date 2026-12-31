@@ -1,10 +1,10 @@
-import type { Workspace } from "@hybrid-pm/shared";
+import type { CurrentUser, ProjectMembership, Workspace } from "@hybrid-pm/shared";
 import { describe, expect, it } from "vitest";
 import { describeSprintLoad, detectIntent, sprintLoad, summarizeRisks } from "./assistant";
 import { entitiesOf, splitCodes, splitDescription } from "./entities";
 import { parsePins, type Pin, togglePin } from "./pins";
 import { decodeSegment, projectIdIn, projectViews } from "./paths";
-import { myTasks } from "./priorities";
+import { myTasks, newProjectStep } from "./priorities";
 
 const item = (code: string, more: Partial<Workspace["workItems"][number]> = {}) => ({
   id: code, code, type: "task", title: code, description: null, status: "ready", parentCode: null, waterfallTaskCode: null,
@@ -132,5 +132,28 @@ describe("assistant", () => {
     expect(load).toMatchObject({ committed: 8, finished: 5, unestimated: 1 });
     expect(describeSprintLoad(8, 6)).toBe("2 points over capacity");
     expect(describeSprintLoad(8, 30)).toBe("22 points free");
+  });
+});
+
+describe("newProjectStep", () => {
+  const on = (projectId: string, more: Partial<ProjectMembership> = {}) => ({ projectId, isProjectAdmin: false, permissions: [], ...more }) as unknown as ProjectMembership;
+  const person = (id: string, memberships: ProjectMembership[], isSystemAdmin = false) => ({ id, memberships, isSystemAdmin }) as CurrentUser;
+  const root = person("root", [], true);
+  const manager = person("manager", [on("demo", { permissions: ["plan:edit"] })]);
+  const lead = person("lead", [on("demo", { isProjectAdmin: true }), on("new", { isProjectAdmin: true })]);
+  const developer = person("dev", [on("demo")]);
+  const users = [manager, lead, developer, root];
+
+  it("never opens an existing project unless the page was opened for it", () => {
+    expect(newProjectStep(lead, users, null)).toEqual({ step: "switch", admin: root });
+    expect(newProjectStep(manager, users, "gone")).toEqual({ step: "switch", admin: root });
+    expect(newProjectStep(lead, [lead], null)).toEqual({ step: "switch", admin: undefined });
+    expect(newProjectStep(root, users, null)).toEqual({ step: "create" });
+  });
+  it("hands a created project to its Project Admin, who then plans it", () => {
+    expect(newProjectStep(root, users, "new")).toMatchObject({ step: "handOff", planner: { id: "lead" }, project: { projectId: "new" } });
+    expect(newProjectStep(developer, users, "demo")).toMatchObject({ step: "handOff", planner: { id: "lead" } });
+    expect(newProjectStep(lead, users, "new")).toMatchObject({ step: "plan", project: { projectId: "new" } });
+    expect(newProjectStep(manager, users, "demo")).toMatchObject({ step: "plan" });
   });
 });

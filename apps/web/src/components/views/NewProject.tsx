@@ -20,14 +20,10 @@ export function useForm(action: (data: FormData) => Promise<void>) {
 }
 export const textOf = (data: FormData, name: string) => String(data.get(name) ?? "").trim();
 
-export interface CreatedProject {
-  id: string;
-  name: string;
-  adminId: string;
-}
-
 /** Creates the empty project. Only System Admins may. */
-export function NewProjectForm({ overview, onCreated }: { overview: SysadminOverview; onCreated: (project: CreatedProject) => Promise<void> }) {
+export function NewProjectForm({ overview, defaultAdminId, onCreated }: {
+  overview: SysadminOverview; defaultAdminId: string; onCreated: (projectId: string) => Promise<void>;
+}) {
   const { api } = useSession();
   const { busy, error, onSubmit } = useForm(async (data) => {
     const name = textOf(data, "name");
@@ -38,7 +34,7 @@ export function NewProjectForm({ overview, onCreated }: { overview: SysadminOver
       initialProjectAdminUserId: adminId, sprintCadenceDays: Number(textOf(data, "cadence")),
       ...(description && { description }),
     });
-    await onCreated({ id: project.id, name, adminId });
+    await onCreated(project.id);
   });
   const organizations = overview.organizations.filter((o) => o.status === "active");
   return (
@@ -50,7 +46,7 @@ export function NewProjectForm({ overview, onCreated }: { overview: SysadminOver
         </select>
       </Field>
       <Field label="Project Admin" hint="The person who plans and runs the project.">
-        <select name="adminId" required defaultValue="" className="control">
+        <select name="adminId" required defaultValue={overview.users.some((u) => u.id === defaultAdminId) ? defaultAdminId : ""} className="control">
           <option value="" disabled>Choose a person</option>
           {overview.users.map((u) => <option key={u.id} value={u.id}>{u.name} ({u.email})</option>)}
         </select>
