@@ -72,7 +72,7 @@ The database credentials in `.env.example` and `docker-compose.yml` are for loca
 | `POST /api/projects/:projectId/agents/planning/propose-trains`, `.../apply-trains` | Project Admin, or a role with `plan:edit` or `backlog:edit` |
 | `GET /api/projects/:projectId/members/:memberId/daily-triage` | That member, or a Project Admin |
 
-The agents need an API key in `.env` for each provider in `system_model_registry`. Models never calculate dates: they propose names, links, durations and scores, and the scheduling engine does the rest.
+The agents need an API key in `.env` for each provider in `system_model_registry`. Answer length limits are stored there too, so each database has its own: see [AI model limits](docs/ai-model-limits.md). Models never calculate dates: they propose names, links, durations and scores, and the scheduling engine does the rest.
 
 Sign-in is not implemented yet. `pnpm dev` starts the API with `--dev-auth`, which trusts the user id in the `x-user-id` header; the web app's role switcher sends it. Setting `ALLOW_DEV_AUTH="true"` in `.env` does the same for `pnpm --filter @hybrid-pm/api start`. This lets any caller act as any user, so both servers listen on 127.0.0.1 by default and the API refuses it when `NODE_ENV=production`. Without it, protected endpoints answer 401.
 
