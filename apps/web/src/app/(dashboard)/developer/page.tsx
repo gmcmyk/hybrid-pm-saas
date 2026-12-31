@@ -33,7 +33,7 @@ function ClaudeCode() {
   const command = `claude mcp add --transport http hybrid-pm ${window.location.origin}/api/backend/mcp --header "x-user-id: ${user.id}"`;
   return (
     <Part title="Connect Claude Code">
-      <p className="mb-4">Claude Code can then read your boards, and add, edit and move work items. It works as {user.name}, with the same permissions, and cannot delete anything or set dates.</p>
+      <p className="mb-4">Claude Code can then read your boards, add, edit and move work items, and add and reschedule sprints. It works as {user.name}, with the same permissions, and cannot delete anything. Hybrid PM calculates the dates.</p>
       <Command text={command} />
       <p className="mt-3">Run it in a terminal, in the folder where you use Claude Code. Then start a new Claude Code session and ask, for example, “Show my Hybrid PM board”. The app must be running.</p>
       {user.memberships.length === 0 && <div className="mt-3"><Notice tone="amber" title={`${user.name} is not on a project`}>Under Act as, change to someone who is before you copy the command.</Notice></div>}

@@ -111,7 +111,7 @@ function toColumns(input: WorkItemChanges, lookup: Lookup) {
     ...(input.parent_code !== undefined && { parentId: given(input.parent_code, (c) => lookup.item(c).id) }),
     ...(input.waterfall_task_code !== undefined && { waterfallTaskId: given(input.waterfall_task_code, (c) => lookup.task(c).id) }),
     ...(input.sprint_code !== undefined && { sprintId: sprint?.id ?? null }),
-    // An item travels on the release train of its sprint.
+    // An item without a train joins the one of its sprint.
     ...(sprint?.releaseTrainId && { releaseTrainId: sprint.releaseTrainId }),
     ...(input.assignee_email !== undefined && { assigneeId: given(input.assignee_email, lookup.assignee) }),
     ...(input.business_value !== undefined && { businessValue: input.business_value }),
@@ -143,7 +143,8 @@ export function createWorkItems(scope: ProjectScope, items: NewWorkItem[]): Prom
 export function updateWorkItem(scope: ProjectScope, itemCode: string, changes: WorkItemChanges): Promise<void> {
   return editing(scope, async (tx, lookup) => {
     const item = lookup.item(itemCode);
-    const columns = toColumns(changes, lookup);
+    const { releaseTrainId, ...rest } = toColumns(changes, lookup);
+    const columns = { ...rest, ...(releaseTrainId && !item.releaseTrainId && { releaseTrainId }) };
     if (Object.keys(columns).length === 0) throw new ServiceError(400, "nothing_to_change", "Give at least one field to change");
     if (columns.parentId) {
       const parents = lookup.items.map((i) => (i.id === item.id ? { ...i, parentId: columns.parentId } : i));

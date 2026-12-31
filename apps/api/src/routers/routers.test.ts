@@ -213,9 +213,9 @@ describe("MCP server", () => {
     expect((await rpc(admin, "initialize", { protocolVersion: "2025-06-18" })).result).toMatchObject({ protocolVersion: "2025-06-18", capabilities: { tools: {} } });
     expect((await rpc(admin, "initialize", { protocolVersion: "1999-01-01" })).result.protocolVersion).toBe("2025-11-25");
     const { tools } = (await rpc(admin, "tools/list")).result;
-    expect(tools.map((t: { name: string }) => t.name)).toEqual(["list_projects", "get_board", "get_work_item", "add_work_items", "update_work_item"]);
+    expect(tools.map((t: { name: string }) => t.name)).toEqual(["list_projects", "get_board", "get_work_item", "add_work_items", "update_work_item", "save_sprint", "schedule_sprints"]);
     expect(tools.every((t: any) => t.inputSchema.type === "object")).toBe(true);
-    expect(JSON.stringify(tools)).not.toMatch(/start_date|due_date/);
+    expect(JSON.stringify(tools)).not.toMatch(/end_date|due_date/);
     expect((await rpc(admin, "nope")).error).toMatchObject({ code: -32601 });
     expect((await rpc(admin, "tools/call", { name: "toString" })).error).toMatchObject({ code: -32602 });
     expect((await call("POST", "/api/mcp", admin, { jsonrpc: "2.0", method: "notifications/initialized" })).status).toBe(202);
@@ -247,6 +247,28 @@ describe("MCP server", () => {
     expect((await use("developer", "update_work_item", { project, code: first, changes: { status: last } })).isError).toBe(false);
     expect((await use("product_owner", "update_work_item", { project, code: first, changes: { title: "Renamed", sprint_code: null } })).isError).toBe(false);
     expect((await use("developer", "get_work_item", { project, code: first })).data).toMatchObject({ title: "Renamed", status: last, sprintCode: null, storyPoints: 3 });
+  });
+
+  it("adds a sprint and runs them all one after another", async () => {
+    expect(await use("developer", "schedule_sprints", { project })).toMatchObject({ isError: true });
+    expect(await use("product_owner", "schedule_sprints", { project, first_start_date: "2027-02-30" })).toMatchObject({ isError: true });
+    const { data } = await use("product_owner", "save_sprint", { project, changes: { capacity_points: 16, release_train_code: "ART-1" } });
+    expect((await use("product_owner", "save_sprint", { project, code: data.saved, changes: { name: "Last" } })).isError).toBe(false);
+    const plan = (await use("product_owner", "schedule_sprints", { project, first_start_date: "2027-03-07" })).data.sprints;
+    expect(plan[0]).toEqual({ code: "SPR-1", startDate: "2027-03-07", endDate: "2027-03-20" });
+    expect(plan[1]).toEqual({ code: "SPR-2", startDate: "2027-03-21", endDate: "2027-04-03" });
+    expect(plan.at(-1).code).toBe(data.saved);
+    const after = await workspace();
+    expect(after.sprints.at(-1)).toMatchObject({ name: "Last", capacityPoints: 16, releaseTrainCode: "ART-1", endDate: plan.at(-1).endDate });
+    const placed = after.workItems.find((w) => w.sprintCode === "SPR-2")!;
+    expect(placed.derivedDueDate).toBe("2027-04-03");
+  });
+
+  it("lets only a Project Admin write the vision", async () => {
+    const save = (role: string) => call("PATCH", `/api/projects/${projectId}/description`, as(role).id, { description: " Serve customers online. " });
+    expect((await save("product_owner")).status).toBe(403);
+    expect((await save("project_admin")).body).toEqual({ description: "Serve customers online." });
+    expect((await workspace()).project.description).toBe("Serve customers online.");
   });
 
   it("changes nothing when a request is not allowed or not valid", async () => {

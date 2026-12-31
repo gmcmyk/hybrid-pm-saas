@@ -257,6 +257,15 @@ export async function updateProjectSprintCadence(input: AdminAction & { sprintCa
   });
 }
 
+/** Sets the project's vision, shown on its overview. Blank clears it. */
+export async function updateProjectDescription(input: AdminAction & { description: string }): Promise<string | null> {
+  const description = parseInput(z.string().trim().max(5000), input.description) || null;
+  return asProjectAdmin(input, async (tx, scope) => {
+    await updateProject(tx, scope, { description });
+    return description;
+  });
+}
+
 /**
  * Merges a partial change into the project's AI config. Changing the routing without naming a
  * preset marks the config as `custom`.
@@ -280,7 +289,7 @@ export async function updateProjectAiConfig(
 async function updateProject(
   tx: Transaction,
   { organizationId, projectId }: ProjectScope,
-  change: Partial<Pick<typeof projects.$inferSelect, "workflowConfigJson" | "aiConfigJson" | "sprintCadenceDays">>,
+  change: Partial<Pick<typeof projects.$inferSelect, "workflowConfigJson" | "aiConfigJson" | "sprintCadenceDays" | "description">>,
 ): Promise<void> {
   await tx
     .update(projects)

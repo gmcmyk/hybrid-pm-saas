@@ -7,6 +7,7 @@ import {
   blockProjectMember,
   inviteOrUpdateProjectMember,
   requireProjectPermission,
+  updateProjectDescription,
   updateProjectKanbanConfig,
   updateProjectRolePermissions,
   updateProjectSprintCadence,
@@ -67,6 +68,11 @@ export async function workspaceRouter(
   app.patch("/api/projects/:projectId/kanban", async (request) =>
     updateProjectKanbanConfig({ ...actionOf(request), kanbanConfig: parseInput(KanbanConfigSchema, request.body) }),
   );
+
+  app.patch("/api/projects/:projectId/description", async (request) => {
+    const { description } = parseInput(z.strictObject({ description: z.string() }), request.body);
+    return { description: await updateProjectDescription({ ...actionOf(request), description }) };
+  });
 
   app.patch("/api/projects/:projectId/sprint-cadence", async (request) => {
     const { sprintCadenceDays } = parseInput(z.strictObject({ sprintCadenceDays: z.int() }), request.body);
