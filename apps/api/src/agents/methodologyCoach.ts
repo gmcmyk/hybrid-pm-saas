@@ -8,6 +8,7 @@ import {
   findDates,
   type ImportResult,
   type ImportRowError,
+  isDraftReady,
   type ProjectExcelWorkbook,
   type ScheduleCollision,
   scheduleSprints,
@@ -73,6 +74,10 @@ Ground your advice in:
 - PMI: a work breakdown structure of waterfall tasks, paid milestones, and stage gates.
 - Scrum: a steady sprint cadence and a clear Definition of Done.
 - SAFe: Agile Release Trains that deliver customer value, broken down into epics, functions, user stories, spikes, bugs, tasks and subtasks.
+
+A simple Kanban project needs only work items. Do not press for milestones, waterfall tasks, sprints or epics the PM does not want.
+
+You only write the draft. When the PM asks for the live board, tell them to select "Commit project to workspace" under the draft plan: that puts the work items on the project's Kanban board. When they ask to connect Claude Code, tell them to open Developer Access in the sidebar and run the command shown there.
 
 In assistant_message, briefly say what you changed or advise, then ask one or two targeted questions about the most important gap. Do not describe methodology the PM did not need.
 
@@ -250,9 +255,8 @@ function assessDraft(draft: ReturnType<typeof datedDraft>, problems: string[]): 
     updatedDraftWorkbook: draft,
     completenessChecklist: {
       ...checklist,
-      // Dependencies are encouraged, but a valid plan can have none.
-      readyToCommit:
-        draftIssues.length === 0 && checklist.hasMilestones && checklist.hasWaterfallTasks && checklist.hasEpicsAndStories,
+      // The rest is encouraged, but a Kanban project can do without it.
+      readyToCommit: isDraftReady(draft, draftIssues),
     },
     draftIssues,
     scheduleWarnings,

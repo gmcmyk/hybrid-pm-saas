@@ -1,5 +1,5 @@
 "use client";
-import type { DraftWorkbook, ImportResult } from "@hybrid-pm/shared";
+import { type DraftWorkbook, type ImportResult, isDraftReady } from "@hybrid-pm/shared";
 import { Circle, CircleCheck } from "lucide-react";
 import { useMemo } from "react";
 import { Button, Notice } from "@/components/ui";
@@ -39,6 +39,8 @@ export function DraftPlan({ state, busy, committed, onCommitted }: {
   const { workspace: { project }, reload } = useWorkspace();
   const commit = useAction();
   const draftCodes = useMemo(() => codesInDraft(state), [state]);
+  // Worked out here too, so a draft kept from an earlier session follows the current rule.
+  const ready = state !== null && isDraftReady(state.updatedDraftWorkbook, state.draftIssues);
   const save = () => commit.run(async () => {
     if (!state) return;
     const result = await api.coachCommit(project.id, state.updatedDraftWorkbook);
@@ -49,7 +51,7 @@ export function DraftPlan({ state, busy, committed, onCommitted }: {
     <>
       <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-1.5">
         {CHECKLIST.map(([key, label]) => {
-          const done = state?.completenessChecklist[key] ?? false;
+          const done = key === "readyToCommit" ? ready : state?.completenessChecklist[key] ?? false;
           return (
             <li key={key} className={`flex items-center gap-1.5 ${done ? "font-semibold text-clear" : "text-ink-soft"}`}>
               {done ? <CircleCheck aria-hidden className="size-5" /> : <Circle aria-hidden className="size-5" />}
@@ -79,7 +81,8 @@ export function DraftPlan({ state, busy, committed, onCommitted }: {
             )}
           </Notice>
         )}
-        <Button variant="primary" busy={commit.busy} disabled={!state?.completenessChecklist.readyToCommit || busy} onClick={save}>Commit project to workspace</Button>
+        <Button variant="primary" busy={commit.busy} disabled={!ready || busy} onClick={save}>Commit project to workspace</Button>
+        {ready && <p className="text-sm text-ink-soft">This puts the plan on your board. Any part above that is not ticked is optional.</p>}
       </div>
     </>
   );

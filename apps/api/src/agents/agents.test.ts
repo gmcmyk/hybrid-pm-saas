@@ -166,6 +166,21 @@ describe("methodologyCoach", () => {
     expect(milestone!.derivedCompletionDate).toBe("2027-03-10");
   });
 
+  it("puts a plain Kanban plan on the board without milestones or epics", async () => {
+    const { projectId } = await newProject();
+    const card = coachAnswer().work_items[1]!;
+    const plain = { ...card, type: "task", parent_code: null, waterfall_task_code: null, release_train_code: null, sprint_code: null, blocked_by_codes: [] };
+    llm.answers.push(coachAnswer({
+      milestones: [], waterfall_tasks: [], release_trains: [], sprints: [],
+      work_items: [{ ...plain, work_item_code: "TSK-1" }, { ...plain, work_item_code: "TSK-2" }],
+    }));
+    const { updatedDraftWorkbook, completenessChecklist } = await runMethodologyCoachStep({ projectId, conversationHistory: history });
+    expect(completenessChecklist).toMatchObject({ hasMilestones: false, hasEpicsAndStories: false, readyToCommit: true });
+    expect(await commitCoachDraftToProject({ projectId, draftWorkbook: updatedDraftWorkbook })).toMatchObject({ ok: true, imported: { workItems: 2 } });
+    const items = await db.select().from(workItems).where(eq(workItems.projectId, projectId));
+    expect(items.map((i) => [i.status, i.derivedDueDate])).toEqual([["todo", null], ["todo", null]]);
+  });
+
   it("gives the model one chance to fix broken links", async () => {
     const { projectId } = await newProject();
     const broken = coachAnswer();

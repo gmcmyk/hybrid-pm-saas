@@ -398,3 +398,7 @@ export interface ProjectSettings {
   aiConfig: ProjectAiConfig;
   aiPresets: { key: string; name: string; config: ProjectAiConfig }[];
 }
+
+/** A draft can be saved once nothing in it is wrong and it holds work items, or a dated plan. */
+export const isDraftReady = (draft: DraftWorkbook, issues: readonly ImportRowError[]): boolean =>
+  issues.length === 0 && ((draft.work_items ?? []).length > 0 || ((draft.milestones ?? []).length > 0 && (draft.waterfall_tasks ?? []).length > 0));
