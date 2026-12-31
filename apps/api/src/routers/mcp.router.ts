@@ -3,7 +3,9 @@
  * stateless form of the Streamable HTTP transport: each POST carries one JSON-RPC message and gets
  * one JSON answer. Every call runs as the signed-in user, with that user's permissions.
  */
-import { type ProjectMembership, toIsoDate, type Workspace } from "@hybrid-pm/shared";
+import {
+  FirstStartSchema, NewWorkItemSchema, type ProjectMembership, SprintChangesSchema, toIsoDate, WorkItemChangesSchema, type Workspace,
+} from "@hybrid-pm/shared";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { parseInput, ServiceError } from "../errors.js";
@@ -11,8 +13,8 @@ import { describeBoard } from "../services/boardSummary.js";
 import { getCurrentUser } from "../services/currentUser.js";
 import { requireProjectPermission } from "../services/projectGovernance.js";
 import { getWorkspace } from "../services/projectWorkspace.js";
-import { FirstStartSchema, runSprintsInSequence, saveSprint, SprintChangesSchema } from "../services/sprintEditing.js";
-import { createWorkItems, NewWorkItemSchema, updateWorkItem, WorkItemChangesSchema } from "../services/workItemEditing.js";
+import { runSprintsInSequence, saveSprint } from "../services/sprintEditing.js";
+import { createWorkItems, updateWorkItem } from "../services/workItemEditing.js";
 
 /** Newest first. */
 const PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18"];
@@ -72,7 +74,7 @@ const TOOLS: Record<string, Tool> = {
     "Add work items to a project's board. All are added or none. Returns the new codes. To nest items, add the parent first.",
     z.strictObject({ project, items: z.array(NewWorkItemSchema).min(1).max(100) }), false, async (userId, args) => {
       const { projectId } = await findProject(userId, args.project);
-      const scope = await requireProjectPermission({ actingUserId: userId, projectId }, "backlog:edit", "plan:edit");
+      const scope = await requireProjectPermission({ actingUserId: userId, projectId }, "cards:edit");
       return { added: await createWorkItems(scope, args.items) };
     },
   ),
@@ -81,9 +83,9 @@ const TOOLS: Record<string, Tool> = {
     z.strictObject({ project, code: z.string().trim().min(1), changes: WorkItemChangesSchema }), false, async (userId, args) => {
       const action = { actingUserId: userId, projectId: (await findProject(userId, args.project)).projectId };
       const { status, ...content } = args.changes;
-      // Developers may move cards, but only backlog and plan editors may rewrite them.
+      // Moving a card and rewriting it are separate permissions.
       let scope = status === undefined ? null : await requireProjectPermission(action, "work_items:edit");
-      if (!scope || Object.keys(content).length > 0) scope = await requireProjectPermission(action, "backlog:edit", "plan:edit");
+      if (!scope || Object.keys(content).length > 0) scope = await requireProjectPermission(action, "cards:edit");
       await updateWorkItem(scope, args.code, args.changes);
       return { updated: args.code };
     },

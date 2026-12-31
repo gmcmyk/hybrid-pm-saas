@@ -68,7 +68,7 @@ export async function generateStructured<S extends z.ZodType>(
     schemaName: string;
     instructions: string;
     messages: AgentMessage[];
-    check: (output: z.output<S>) => string[];
+    check: (output: z.output<S>) => string[] | Promise<string[]>;
   },
 ): Promise<{ output: z.output<S>; problems: string[] }> {
   const { redactor } = context;
@@ -108,7 +108,7 @@ export async function generateStructured<S extends z.ZodType>(
   };
 
   const output = await ask(request.messages);
-  const problems = request.check(output);
+  const problems = await request.check(output);
   if (problems.length === 0) return { output, problems };
 
   const corrected = await ask([
@@ -116,7 +116,7 @@ export async function generateStructured<S extends z.ZodType>(
     { role: "assistant", content: JSON.stringify(output) },
     { role: "user", content: `Return the whole answer again with these problems fixed:\n- ${problems.join("\n- ")}` },
   ]);
-  return { output: corrected, problems: request.check(corrected) };
+  return { output: corrected, problems: await request.check(corrected) };
 }
 
 /** Wraps data for a prompt. */

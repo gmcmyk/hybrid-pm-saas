@@ -1,16 +1,9 @@
 import { and, db, eq, projects, releaseTrains, sprints, type Transaction } from "@hybrid-pm/db";
-import { isIsoDate, scheduleSprints, type ScheduleWarning } from "@hybrid-pm/shared";
-import { z } from "zod";
+import { type ReleaseTrainChanges, scheduleSprints, type ScheduleWarning, type SprintChanges } from "@hybrid-pm/shared";
 import { ServiceError } from "../errors.js";
 import type { ProjectScope } from "./projectGovernance.js";
 import { recalculateProjectSchedule } from "./projectSchedule.js";
-
-export const SprintChangesSchema = z.strictObject({
-  name: z.string().trim().min(1).max(200).optional(),
-  capacity_points: z.number().nonnegative().max(999_999.99).nullable().optional(),
-  release_train_code: z.string().trim().min(1).nullable().optional().describe("The train most of the sprint works for"),
-});
-export const FirstStartSchema = z.string().refine(isIsoDate, "Expected a real date in YYYY-MM-DD format");
+import type { Runner } from "./workItemEditing.js";
 
 const inProject = (table: typeof sprints | typeof releaseTrains, scope: ProjectScope) =>
   and(eq(table.organizationId, scope.organizationId), eq(table.projectId, scope.projectId));
@@ -29,9 +22,9 @@ async function lockSprints(tx: Transaction, scope: ProjectScope) {
 
 /** Changes a sprint or, without a code, adds one after the last. Callers must authorize the user first. */
 export function saveSprint(
-  scope: ProjectScope, code: string | undefined, changes: z.infer<typeof SprintChangesSchema>, today: string,
+  scope: ProjectScope, code: string | undefined, changes: SprintChanges, today: string, on: Runner = db,
 ): Promise<string> {
-  return db.transaction(async (tx) => {
+  return on.transaction(async (tx) => {
     const { cadenceDays, rows } = await lockSprints(tx, scope);
     const wanted = changes.release_train_code;
     let releaseTrainId: string | null = null;
@@ -61,14 +54,28 @@ export function saveSprint(
   });
 }
 
+/** Renames a release train or rewrites its objective. Callers must authorize the user first. */
+export async function saveReleaseTrain(scope: ProjectScope, code: string, changes: ReleaseTrainChanges, on: Runner = db): Promise<void> {
+  await on.transaction(async (tx) => {
+    const values = {
+      ...(changes.name !== undefined && { name: changes.name }),
+      ...(changes.customer_value_objective !== undefined && { customerValueObjective: changes.customer_value_objective }),
+    };
+    if (Object.keys(values).length === 0) throw new ServiceError(400, "nothing_to_change", "Give at least one field to change");
+    const updated = await tx.update(releaseTrains).set(values)
+      .where(and(eq(releaseTrains.externalCode, code), inProject(releaseTrains, scope))).returning({ id: releaseTrains.id });
+    if (updated.length === 0) throw new ServiceError(400, "unknown_code", `This project has no release train ${code}`);
+  });
+}
+
 /**
  * Runs every sprint one after another, as one team would, from `firstStart` or the earliest start
  * they have now. Work item dates follow. Callers must authorize the user first.
  */
-export function runSprintsInSequence(scope: ProjectScope, firstStart?: string): Promise<{
+export function runSprintsInSequence(scope: ProjectScope, firstStart?: string, on: Runner = db): Promise<{
   sprints: { code: string; startDate: string; endDate: string }[]; scheduleWarnings: ScheduleWarning[];
 }> {
-  return db.transaction(async (tx) => {
+  return on.transaction(async (tx) => {
     const { cadenceDays, rows } = await lockSprints(tx, scope);
     const start = firstStart ?? rows.map((s) => s.startDate).sort()[0];
     if (!start) throw new ServiceError(409, "no_sprints", "This project has no sprints yet");

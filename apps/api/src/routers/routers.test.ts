@@ -42,8 +42,8 @@ beforeAll(async () => {
   await db.insert(systemTemplates).values([
     { type: "roles", key: "default", name: "Roles", isDefault: true, configJson: { roles: [
       role("project_admin", ["project:configure", "plan:edit", "project:view"], true),
-      role("project_manager", ["plan:edit", "backlog:edit", "work_items:edit", "project:view"]),
-      role("product_owner", ["backlog:edit", "work_items:edit", "project:view"]),
+      role("project_manager", ["plan:edit", "backlog:edit", "cards:edit", "work_items:edit", "project:view"]),
+      role("product_owner", ["backlog:edit", "cards:edit", "work_items:edit", "project:view"]),
       role("developer", ["work_items:edit", "project:view"]),
     ] } },
     { type: "kanban", key: "default", name: "Kanban", isDefault: true, configJson: { columns: [{ key: "todo", name: "To Do" }] } },
@@ -129,6 +129,43 @@ describe("workspace", () => {
     expect(body.aiGenerated).toBe(false);
     expect(body.topPriorities[0]!.milestoneImpact).toContain("Blocks Paid Deliverable MS-2");
     expect(body.standupSummary.today).toMatch(/^Working on /);
+  });
+});
+
+describe("changing a project", () => {
+  const change = (role: string, ...changes: object[]) => call<{ message: string }>("POST", `/api/projects/${projectId}/changes`, as(role).id, { changes });
+
+  it("edits a card, with a permission of its own", async () => {
+    const before = await workspace();
+    const card = before.workItems.find((w) => w.sprintCode && w.type === "user_story")!;
+    const edit = { action: "update_card", code: card.code, changes: { title: "Clearer title", story_points: 5, assignee_member_id: as("project_manager").memberships[0]!.memberId, release_train_code: null } };
+    expect((await change("developer", edit)).status).toBe(403);
+    expect((await change("developer", { ...edit, changes: { status: card.status } })).status).toBe(204);
+    expect((await change("product_owner", edit)).status).toBe(204);
+    const find = async () => (await workspace()).workItems.find((w) => w.code === card.code)!;
+    expect(await find()).toMatchObject({ title: "Clearer title", storyPoints: 5, releaseTrainCode: null, assigneeMemberId: edit.changes.assignee_member_id, sprintCode: card.sprintCode });
+
+    // A Project Admin can take the permission away from one role and give it to another.
+    const { roles } = (await call<ProjectSettings>("GET", `/api/projects/${projectId}/settings`, as("project_admin").id)).body;
+    const role = roles.find((x) => x.key === "developer")!;
+    const permit = (permissions: string[]) => call("PATCH", `/api/projects/${projectId}/roles/${role.id}`, as("project_admin").id, { permissions });
+    await permit([...role.permissions, "cards:edit"]);
+    expect((await change("developer", { ...edit, changes: { title: card.title, release_train_code: card.releaseTrainCode } })).status).toBe(204);
+    await permit(role.permissions);
+    expect((await find()).title).toBe(card.title);
+  });
+
+  it("makes several changes together, or none", async () => {
+    const before = await workspace();
+    const train = before.releaseTrains[0]!;
+    const rename = { action: "update_release_train", code: train.code, changes: { name: "Renamed train" } };
+    const refused = await change("product_owner", rename, { action: "update_sprint", code: "SPR-404", changes: { name: "No" } });
+    expect(refused).toMatchObject({ status: 400, body: { message: expect.stringContaining("SPR-404") } });
+    expect((await change("developer", rename)).status).toBe(403);
+    expect(await workspace()).toEqual(before);
+    expect((await change("product_owner", rename)).status).toBe(204);
+    expect((await workspace()).releaseTrains.find((t) => t.code === train.code)!.name).toBe("Renamed train");
+    await change("product_owner", { ...rename, changes: { name: train.name } });
   });
 });
 

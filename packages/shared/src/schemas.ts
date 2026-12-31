@@ -43,6 +43,7 @@ export const ProjectPermissionSchema = z.enum([
   "members:manage",
   "plan:edit",
   "backlog:edit",
+  "cards:edit",
   "work_items:edit",
   "project:view",
 ]);

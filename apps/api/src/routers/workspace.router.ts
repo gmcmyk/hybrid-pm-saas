@@ -1,8 +1,9 @@
-import { KanbanConfigSchema, ProjectPermissionSchema } from "@hybrid-pm/shared";
+import { KanbanConfigSchema, ProjectChangesSchema, ProjectPermissionSchema } from "@hybrid-pm/shared";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { parseInput } from "../errors.js";
 import { getCurrentUser } from "../services/currentUser.js";
+import { applyProjectChanges } from "../services/projectChanges.js";
 import {
   blockProjectMember,
   inviteOrUpdateProjectMember,
@@ -47,6 +48,14 @@ export async function workspaceRouter(
     const { workItemId } = parseInput(z.object({ workItemId: z.uuid() }), request.params);
     const { status } = parseInput(z.strictObject({ status: z.string() }), request.body);
     await updateWorkItemStatus(scope, workItemId, status);
+    return reply.status(204).send();
+  });
+
+  /** Card edits, and changes the assistant proposed. Each kind of change checks its own permission. */
+  app.post("/api/projects/:projectId/changes", async (request, reply) => {
+    const action = actionOf(request);
+    const { changes } = parseInput(z.strictObject({ changes: ProjectChangesSchema }), request.body);
+    await applyProjectChanges(action, changes);
     return reply.status(204).send();
   });
 

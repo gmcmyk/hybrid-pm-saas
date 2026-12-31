@@ -63,6 +63,7 @@ The database credentials in `.env.example` and `docker-compose.yml` are for loca
 | `POST /api/projects/:projectId/import-excel` | Project Admin, or a role with `plan:edit` |
 | `GET /api/projects/:projectId/workspace` | Any role with `project:view` |
 | `PATCH /api/projects/:projectId/work-items/:workItemId` | A role with `work_items:edit` |
+| `POST /api/projects/:projectId/changes` | `cards:edit` to add and edit cards, `work_items:edit` to move them, `backlog:edit` or `plan:edit` for sprints and release trains |
 | `GET /api/projects/:projectId/settings` | Project Admin |
 | `PUT /api/projects/:projectId/members`, `POST .../members/:memberId/block` | Project Admin |
 | `PATCH /api/projects/:projectId/roles/:roleId`, `.../description`, `.../kanban`, `.../sprint-cadence`, `.../ai-config` | Project Admin |

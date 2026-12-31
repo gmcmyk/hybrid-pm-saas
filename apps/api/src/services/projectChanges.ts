@@ -1,0 +1,37 @@
+import { db } from "@hybrid-pm/db";
+import { permissionsFor, type ProjectChange, toIsoDate } from "@hybrid-pm/shared";
+import { requireProjectPermission } from "./projectGovernance.js";
+import { runSprintsInSequence, saveReleaseTrain, saveSprint } from "./sprintEditing.js";
+import { createWorkItems, updateWorkItem } from "./workItemEditing.js";
+
+class Rehearsed extends Error {}
+
+/**
+ * Makes all the changes in order, or none of them, as the acting user. A rehearsal checks the same
+ * permissions and rules, then undoes everything.
+ */
+export async function applyProjectChanges(
+  action: { actingUserId: string; projectId: string }, changes: ProjectChange[], { rehearse = false } = {},
+): Promise<void> {
+  const scope = await requireProjectPermission(action, "project:view");
+  for (const change of changes) {
+    for (const anyOf of permissionsFor(change)) await requireProjectPermission(action, ...anyOf);
+  }
+  try {
+    await db.transaction(async (tx) => {
+      for (const change of changes) {
+        switch (change.action) {
+          case "update_card": await updateWorkItem(scope, change.code, change.changes, tx); break;
+          case "add_card": await createWorkItems(scope, [change.card], tx); break;
+          case "update_sprint": await saveSprint(scope, change.code, change.changes, toIsoDate(new Date()), tx); break;
+          case "add_sprint": await saveSprint(scope, undefined, change.changes, toIsoDate(new Date()), tx); break;
+          case "schedule_sprints": await runSprintsInSequence(scope, change.first_start_date, tx); break;
+          case "update_release_train": await saveReleaseTrain(scope, change.code, change.changes, tx); break;
+        }
+      }
+      if (rehearse) throw new Rehearsed();
+    });
+  } catch (error) {
+    if (!(error instanceof Rehearsed)) throw error;
+  }
+}

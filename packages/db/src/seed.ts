@@ -22,19 +22,19 @@ const roles: RolesTemplateConfig["roles"] = [
   {
     key: "project_admin",
     name: "Project Admin",
-    permissions: ["project:configure", "members:manage", "plan:edit", "backlog:edit", "work_items:edit", "project:view"],
+    permissions: ["project:configure", "members:manage", "plan:edit", "backlog:edit", "cards:edit", "work_items:edit", "project:view"],
     isProjectAdmin: true,
   },
   {
     key: "project_manager",
     name: "Project Manager",
-    permissions: ["plan:edit", "backlog:edit", "work_items:edit", "project:view"],
+    permissions: ["plan:edit", "backlog:edit", "cards:edit", "work_items:edit", "project:view"],
     isProjectAdmin: false,
   },
   {
     key: "product_owner",
     name: "Product Owner",
-    permissions: ["backlog:edit", "work_items:edit", "project:view"],
+    permissions: ["backlog:edit", "cards:edit", "work_items:edit", "project:view"],
     isProjectAdmin: false,
   },
   { key: "developer", name: "Developer", permissions: ["work_items:edit", "project:view"], isProjectAdmin: false },
@@ -153,8 +153,25 @@ async function upgradeOlderTemplates(tx: Transaction): Promise<void> {
     .where(eq(systemTemplates.id, row.id));
 }
 
+/**
+ * Editing cards used to come with planning rights. Everyone who could do it keeps it. Runs once: when
+ * a roles template already knows the permission, later choices of a Project Admin are left alone.
+ */
+async function addCardPermission(tx: Transaction): Promise<void> {
+  const { rows } = await tx.execute(sql`select 1 from system_templates where type = 'roles' and config_json::text like '%cards:edit%'`);
+  if (rows.length > 0) return;
+  const extended = (list: ReturnType<typeof sql>) => sql`case when ${list} ?| array['backlog:edit', 'plan:edit'] and not ${list} ? 'cards:edit' then ${list} || '["cards:edit"]'::jsonb else ${list} end`;
+  await tx.execute(sql`update project_roles set permissions = ${extended(sql`permissions`)}`);
+  await tx.execute(sql`
+    update system_templates set config_json = jsonb_set(config_json, '{roles}', (
+      select jsonb_agg(jsonb_set(r, '{permissions}', ${extended(sql`(r->'permissions')`)}) order by n)
+      from jsonb_array_elements(config_json->'roles') with ordinality as t(r, n)
+    )) where type = 'roles' and jsonb_array_length(config_json->'roles') > 0`);
+}
+
 try {
   await db.transaction(upgradeOlderTemplates);
+  await db.transaction(addCardPermission);
   const inserted = await db.transaction(async (tx) => ({
     models: (await tx.insert(systemModelRegistry).values(models).onConflictDoNothing().returning()).length,
     templates: (await tx.insert(systemTemplates).values(templates).onConflictDoNothing().returning()).length,

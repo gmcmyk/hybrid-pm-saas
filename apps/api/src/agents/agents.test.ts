@@ -389,7 +389,7 @@ describe("projectAssistant", () => {
       method: "POST", url: `/api/projects/${projectId}/agents/assistant/ask`, headers: { "x-user-id": user },
       payload: { conversationHistory: [{ role: "user", content: "Who works on US-1, and when is it due?" }] },
     });
-    llm.answers.push({ answer: "[PERSON_1] works on US-1, due 2027-02-24." });
+    llm.answers.push({ answer: "[PERSON_1] works on US-1, due 2027-02-24.", changes: [] });
     const good = await ask(devUserId);
     expect(good.statusCode).toBe(200);
     expect(good.json().answer).toMatch(/^(Petra Manager|Dana Developer) works on US-1, due 2027-02-24\.$/);
@@ -397,10 +397,56 @@ describe("projectAssistant", () => {
     expect(llm.calls[0]!.prompt).toContain("US-2");
     expect(llm.calls[0]!.prompt).not.toMatch(/Petra|Dana/);
 
-    llm.answers.push({ answer: "It is due 2031-01-01." }, { answer: "It is due 2031-01-01." });
+    const invention = { answer: "It is due 2031-01-01.", changes: [] };
+    llm.answers.push(invention, invention);
     const invented = await ask(devUserId);
     expect([invented.statusCode, invented.json().error]).toEqual([502, "ai_unreliable_answer"]);
     expect((await ask("00000000-0000-4000-8000-000000000000")).statusCode).toBe(403);
+    await app.close();
+  });
+});
+
+describe("changes the assistant proposes", () => {
+  it("knows the card in view, checks each change and makes none itself", async () => {
+    const { projectId } = await plannedProject();
+    const app = await buildApp({ allowDevAuth: true });
+    const ask = (user: string, content: string) => app.inject({
+      method: "POST", url: `/api/projects/${projectId}/agents/assistant/ask`, headers: { "x-user-id": user },
+      payload: { conversationHistory: [{ role: "user", content }], page: { view: "Card", code: "US-2" } },
+    });
+    const items = () => db.select().from(workItems).where(eq(workItems.projectId, projectId)).orderBy(workItems.externalCode);
+    const before = await items();
+    const field = (name: string, value: string) => ({ name, value });
+    const edit = (...fields: object[]) => ({ answer: "I propose this.", changes: [{ action: "update_card", code: "US-2", fields }] });
+
+    // The first answer names a sprint that does not exist, so the model has to correct it.
+    llm.answers.push(edit(field("sprint_code", "SPR-9")), {
+      answer: "I propose this.",
+      changes: [
+        { action: "update_card", code: "US-2", fields: [field("story_points", "5"), field("assignee", "Petra Manager"), field("description", "")] },
+        { action: "add_sprint", code: "", fields: [field("name", "Extra")] },
+        { action: "update_card", code: "US-1", fields: [field("sprint_code", "SPR-2")] },
+      ],
+    });
+    const good = await ask(adminUserId, "Make this 5 points, give it to Petra Manager and add a sprint for US-1");
+    expect(good.statusCode).toBe(200);
+    expect(good.json().changes).toEqual([
+      { action: "update_card", code: "US-2", changes: { story_points: 5, assignee_member_id: expect.any(String), description: null } },
+      { action: "add_sprint", changes: { name: "Extra" } },
+      { action: "update_card", code: "US-1", changes: { sprint_code: "SPR-2" } },
+    ]);
+    expect(llm.calls[0]!.prompt).toContain("US-1 blocks US-2");
+    expect(llm.calls[1]!.prompt).toContain("no sprint SPR-9");
+    expect(await items()).toEqual(before);
+
+    // The developer may only view, and nobody gave a start date.
+    llm.answers.push(edit(field("title", "Mine")), edit(field("title", "Mine")));
+    expect((await ask(devUserId, "Rename this")).json().error).toBe("ai_unreliable_answer");
+    const guess = { answer: "Done.", changes: [{ action: "schedule_sprints", code: "", fields: [field("first_start_date", "2027-02-11")] }] };
+    llm.answers.push(guess, guess);
+    expect((await ask(adminUserId, "Reschedule the sprints")).statusCode).toBe(502);
+    llm.answers.push(guess);
+    expect((await ask(adminUserId, "Start the first sprint on 11 February 2027")).json().changes).toEqual([{ action: "schedule_sprints", first_start_date: "2027-02-11" }]);
     await app.close();
   });
 });

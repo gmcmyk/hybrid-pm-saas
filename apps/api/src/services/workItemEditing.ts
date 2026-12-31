@@ -1,8 +1,7 @@
 import {
-  and, db, eq, milestones, projects, sprints, type Transaction, waterfallTasks, workItems,
+  and, db, eq, milestones, projectMembers, projects, releaseTrains, sprints, type Transaction, waterfallTasks, workItems,
 } from "@hybrid-pm/db";
-import { detectDependencyCycles, type WorkItemType, WorkItemTypeSchema } from "@hybrid-pm/shared";
-import { z } from "zod";
+import { detectDependencyCycles, type NewWorkItem, type WorkItemChanges, type WorkItemType } from "@hybrid-pm/shared";
 import { ServiceError } from "../errors.js";
 import { loadAssignableMembers } from "./excelIngestion.js";
 import type { ProjectScope } from "./projectGovernance.js";
@@ -13,44 +12,15 @@ const PREFIXES: Record<WorkItemType, string> = {
   epic: "EP", function: "FN", user_story: "US", spike: "SPK", bug: "BUG", task: "TSK", subtask: "SUB",
 };
 
-const code = z.string().trim().min(1).max(100);
-const amount = z.number().nonnegative().max(999_999.99);
-const title = z.string().trim().min(1).max(500);
-const description = z.string().trim().max(20_000);
+/** People are named by email in Claude Code, and by member id in the app. */
+type Assignee = { assignee_member_id?: string | null | undefined };
 
-/** There are no dates here: the engine derives them from the sprint or the waterfall task. */
-export const NewWorkItemSchema = z.strictObject({
-  type: WorkItemTypeSchema.default("task"),
-  title,
-  description: description.optional(),
-  status: code.optional().describe("Key of a board column. The first column if left out"),
-  parent_code: code.optional().describe("Code of an existing work item"),
-  waterfall_task_code: code.optional(),
-  sprint_code: code.optional().describe("Code of an existing sprint"),
-  assignee_email: z.email().optional().describe("Email of a project member"),
-  business_value: amount.optional(),
-  story_points: amount.optional(),
-});
-export type NewWorkItem = z.infer<typeof NewWorkItemSchema>;
-
-/** Only the given fields change. Null clears one. */
-export const WorkItemChangesSchema = z.strictObject({
-  type: WorkItemTypeSchema.optional(),
-  title: title.optional(),
-  description: description.nullable().optional(),
-  status: code.optional().describe("Key of a board column"),
-  parent_code: code.nullable().optional(),
-  waterfall_task_code: code.nullable().optional(),
-  sprint_code: code.nullable().optional(),
-  assignee_email: z.email().nullable().optional(),
-  business_value: amount.nullable().optional(),
-  story_points: amount.nullable().optional(),
-});
-export type WorkItemChanges = z.infer<typeof WorkItemChangesSchema>;
+/** The database, or a transaction that the change should be part of. */
+export type Runner = Pick<Transaction, "transaction">;
 
 /** Runs `change` with the project locked, so codes and columns cannot move under it, then reschedules. */
-function editing<T>(scope: ProjectScope, change: (tx: Transaction, lookup: Lookup) => Promise<T>): Promise<T> {
-  return db.transaction(async (tx) => {
+function editing<T>(on: Runner, scope: ProjectScope, change: (tx: Transaction, lookup: Lookup) => Promise<T>): Promise<T> {
+  return on.transaction(async (tx) => {
     const lookup = await loadLookup(tx, scope);
     const result = await change(tx, lookup);
     await recalculateProjectSchedule(tx, scope);
@@ -62,7 +32,7 @@ type Lookup = Awaited<ReturnType<typeof loadLookup>>;
 
 async function loadLookup(tx: Transaction, scope: ProjectScope) {
   const { organizationId, projectId } = scope;
-  const inProject = (table: typeof milestones | typeof waterfallTasks | typeof sprints | typeof workItems) =>
+  const inProject = (table: typeof milestones | typeof waterfallTasks | typeof sprints | typeof releaseTrains | typeof projectMembers | typeof workItems) =>
     and(eq(table.organizationId, organizationId), eq(table.projectId, projectId));
   const [project] = await tx
     .select().from(projects)
@@ -73,6 +43,8 @@ async function loadLookup(tx: Transaction, scope: ProjectScope) {
   const taskRows = await tx.select().from(waterfallTasks).where(inProject(waterfallTasks));
   const sprintRows = await tx.select().from(sprints).where(inProject(sprints));
   const itemRows = await tx.select().from(workItems).where(inProject(workItems));
+  const trainRows = await tx.select().from(releaseTrains).where(inProject(releaseTrains));
+  const memberRows = await tx.select().from(projectMembers).where(inProject(projectMembers));
   const members = await loadAssignableMembers(tx, scope);
 
   const find = <T extends { externalCode: string }>(rows: T[], label: string, wanted: string): T => {
@@ -88,6 +60,12 @@ async function loadLookup(tx: Transaction, scope: ProjectScope) {
     item: (wanted: string) => find(itemRows, "work item", wanted),
     task: (wanted: string) => find(taskRows, "waterfall task", wanted),
     sprint: (wanted: string) => find(sprintRows, "sprint", wanted),
+    train: (wanted: string) => find(trainRows, "release train", wanted),
+    member: (id: string) => {
+      const member = memberRows.find((m) => m.id === id && m.status !== "blocked");
+      if (!member) throw new ServiceError(400, "unknown_assignee", "That person is not a member of this project");
+      return member.userId;
+    },
     assignee: (email: string) => {
       const userId = members.get(email.toLowerCase());
       if (!userId) throw new ServiceError(400, "unknown_assignee", `${email} is not a member of this project`);
@@ -97,7 +75,7 @@ async function loadLookup(tx: Transaction, scope: ProjectScope) {
 }
 
 /** Turns codes into the columns to write. Fields that were not given are left out. */
-function toColumns(input: WorkItemChanges, lookup: Lookup) {
+function toColumns(input: WorkItemChanges & Assignee, lookup: Lookup) {
   if (input.status !== undefined && !lookup.columns.includes(input.status)) {
     throw new ServiceError(400, "unknown_status", `Unknown status "${input.status}". Use one of: ${lookup.columns.join(", ")}`);
   }
@@ -112,8 +90,11 @@ function toColumns(input: WorkItemChanges, lookup: Lookup) {
     ...(input.waterfall_task_code !== undefined && { waterfallTaskId: given(input.waterfall_task_code, (c) => lookup.task(c).id) }),
     ...(input.sprint_code !== undefined && { sprintId: sprint?.id ?? null }),
     // An item without a train joins the one of its sprint.
-    ...(sprint?.releaseTrainId && { releaseTrainId: sprint.releaseTrainId }),
+    ...(input.release_train_code !== undefined
+      ? { releaseTrainId: given(input.release_train_code, (c) => lookup.train(c).id) }
+      : sprint?.releaseTrainId && { releaseTrainId: sprint.releaseTrainId }),
     ...(input.assignee_email !== undefined && { assigneeId: given(input.assignee_email, lookup.assignee) }),
+    ...(input.assignee_member_id !== undefined && { assigneeId: given(input.assignee_member_id, lookup.member) }),
     ...(input.business_value !== undefined && { businessValue: input.business_value }),
     ...(input.story_points !== undefined && { storyPoints: input.story_points }),
   };
@@ -126,8 +107,8 @@ function nextCode(type: WorkItemType, used: ReadonlySet<string>): string {
 }
 
 /** Adds all the items or none, and returns their new codes in order. Callers must authorize the user first. */
-export function createWorkItems(scope: ProjectScope, items: NewWorkItem[]): Promise<string[]> {
-  return editing(scope, async (tx, lookup) => {
+export function createWorkItems(scope: ProjectScope, items: (NewWorkItem & Assignee)[], on: Runner = db): Promise<string[]> {
+  return editing(on, scope, async (tx, lookup) => {
     const { organizationId, projectId } = scope;
     const rows = items.map((item) => {
       const externalCode = nextCode(item.type, lookup.usedCodes);
@@ -140,11 +121,12 @@ export function createWorkItems(scope: ProjectScope, items: NewWorkItem[]): Prom
 }
 
 /** Changes one item. Callers must authorize the user first. */
-export function updateWorkItem(scope: ProjectScope, itemCode: string, changes: WorkItemChanges): Promise<void> {
-  return editing(scope, async (tx, lookup) => {
+export function updateWorkItem(scope: ProjectScope, itemCode: string, changes: WorkItemChanges & Assignee, on: Runner = db): Promise<void> {
+  return editing(on, scope, async (tx, lookup) => {
     const item = lookup.item(itemCode);
     const { releaseTrainId, ...rest } = toColumns(changes, lookup);
-    const columns = { ...rest, ...(releaseTrainId && !item.releaseTrainId && { releaseTrainId }) };
+    const setsTrain = changes.release_train_code !== undefined || (releaseTrainId && !item.releaseTrainId);
+    const columns = { ...rest, ...(setsTrain && { releaseTrainId: releaseTrainId ?? null }) };
     if (Object.keys(columns).length === 0) throw new ServiceError(400, "nothing_to_change", "Give at least one field to change");
     if (columns.parentId) {
       const parents = lookup.items.map((i) => (i.id === item.id ? { ...i, parentId: columns.parentId } : i));
