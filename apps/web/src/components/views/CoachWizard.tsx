@@ -7,6 +7,7 @@ import { Button, Notice } from "@/components/ui";
 import { LinkedText } from "@/components/ui/EntityLink";
 import { askCoach, codesInDraft, type CoachConversation, EMPTY_CONVERSATION, loadCoach, saveCoach } from "@/lib/coach";
 import { useAction } from "@/lib/hooks";
+import { onPromptKeyDown, PROMPT_KEYS_HINT } from "@/lib/promptKeys";
 import { useSession } from "@/lib/session";
 import { useWorkspace } from "@/lib/workspace";
 import { DraftPlan } from "./DraftPlan";
@@ -58,7 +59,7 @@ export function CoachWizard() {
         <textarea
           aria-label="Message to the coach" placeholder="Tell the coach about the project" rows={2} maxLength={20000} value={text} disabled={ask.busy}
           onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }}
+          title={PROMPT_KEYS_HINT} onKeyDown={(e) => onPromptKeyDown(e, send)}
           className="field-sizing-content max-h-56 min-h-12 flex-1 resize-none bg-transparent px-1.5 text-base outline-none"
         />
         <button type="submit" disabled={ask.busy || !text.trim()} aria-label="Send" title="Send" className="grid size-9 place-items-center rounded-full bg-ink text-on-ink hover:opacity-85 disabled:cursor-not-allowed disabled:bg-line disabled:text-ink-soft">

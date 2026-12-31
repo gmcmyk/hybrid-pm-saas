@@ -5,6 +5,7 @@ import { entitiesOf, splitCodes, splitDescription } from "./entities";
 import { parsePins, type Pin, togglePin } from "./pins";
 import { decodeSegment, projectIdIn, projectViews } from "./paths";
 import { myTasks, newProjectStep } from "./priorities";
+import { promptKey } from "./promptKeys";
 
 const item = (code: string, more: Partial<Workspace["workItems"][number]> = {}) => ({
   id: code, code, type: "task", title: code, description: null, status: "ready", parentCode: null, waterfallTaskCode: null,
@@ -156,4 +157,9 @@ describe("newProjectStep", () => {
     expect(newProjectStep(lead, users, "new")).toMatchObject({ step: "plan", project: { projectId: "new" } });
     expect(newProjectStep(manager, users, "demo")).toMatchObject({ step: "plan" });
   });
+});
+
+it("sends on Enter, and starts a line on Alt+Enter and Shift+Enter", () => {
+  const press = (more: object = {}, isComposing = false) => promptKey({ key: "Enter", altKey: false, shiftKey: false, nativeEvent: { isComposing }, ...more });
+  expect([press(), press({ altKey: true }), press({ shiftKey: true }), press({}, true), press({ key: "a" })]).toEqual(["send", "newLine", null, null, null]);
 });
