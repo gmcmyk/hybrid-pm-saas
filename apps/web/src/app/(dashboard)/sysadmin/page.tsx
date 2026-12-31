@@ -98,7 +98,7 @@ function NewOrganization({ onSaved }: { onSaved: OnSaved }) {
   return (
     <form onSubmit={onSubmit} className="space-y-4">
       <h2 className="border-t border-line pt-5 text-lg">Create an organization</h2>
-      <Field label="Organization name"><input name="name" required maxLength={200} className="control" /></Field>
+      <Field label="Organization name"><input name="name" required maxLength={200} autoFocus={window.location.hash === "#new-organization"} className="control" /></Field>
       <Field label="Short name (optional)" hint="Lower-case letters, digits and hyphens. Made from the name if left blank.">
         <input name="slug" pattern="[a-z0-9]+(-[a-z0-9]+)*" className="control" />
       </Field>

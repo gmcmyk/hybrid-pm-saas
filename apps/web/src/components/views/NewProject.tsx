@@ -1,5 +1,6 @@
 "use client";
 import type { SysadminOverview } from "@hybrid-pm/shared";
+import Link from "next/link";
 import type { FormEvent } from "react";
 import { Button, Field, Notice } from "@/components/ui";
 import { useAction } from "@/lib/hooks";
@@ -39,12 +40,24 @@ export function NewProjectForm({ overview, defaultAdminId, onCreated }: {
   const organizations = overview.organizations.filter((o) => o.status === "active");
   return (
     <form onSubmit={onSubmit} className="space-y-4">
+      <div>
+        {organizations.length > 1 ? (
+          <Field label="Organization" hint="The company or client that owns the project.">
+            <select name="organizationId" required className="control">
+              {organizations.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+            </select>
+          </Field>
+        ) : (
+          <>
+            <p className="mb-1 font-semibold">Organization</p>
+            <p>{organizations[0]?.name ?? "There is no active organization yet. Create one first."}</p>
+            {organizations[0] && <input type="hidden" name="organizationId" value={organizations[0].id} />}
+            <p className="mt-1 text-sm text-ink-soft">The company or client that owns the project.</p>
+          </>
+        )}
+        <Link href="/sysadmin#new-organization" className="mt-1 inline-block text-sm underline underline-offset-4">Create a new organization</Link>
+      </div>
       <Field label="Project name"><input name="name" required maxLength={200} className="control" /></Field>
-      <Field label="Organization">
-        <select name="organizationId" required className="control">
-          {organizations.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
-        </select>
-      </Field>
       <Field label="Project Admin" hint="The person who plans and runs the project.">
         <select name="adminId" required defaultValue={overview.users.some((u) => u.id === defaultAdminId) ? defaultAdminId : ""} className="control">
           <option value="" disabled>Choose a person</option>
