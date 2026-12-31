@@ -6,13 +6,14 @@ import { ArrowDown, ArrowUp, Trash2 } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { type FormEvent, useCallback, useState } from "react";
 import { Button, Field, Loading, Notice, PageHeader } from "@/components/ui";
+import { DodSettings } from "@/components/views/DodSettings";
 import { TicketPermissions } from "@/components/views/TicketPermissions";
 import { CAPABILITIES, PERMISSIONS, TIERS } from "@/lib/format";
 import { useAction, useResource } from "@/lib/hooks";
 import { useSession } from "@/lib/session";
 import { useWorkspace } from "@/lib/workspace";
 
-const TABS = [["team", "Team and roles"], ["cards", "Card permissions"], ["workflow", "Workflow and board"], ["ai", "AI models"]] as const;
+const TABS = [["team", "Team and roles"], ["cards", "Card permissions"], ["done", "Definition of Done"], ["workflow", "Workflow and board"], ["ai", "AI models"]] as const;
 
 export default function SettingsPage() {
   const { api } = useSession();
@@ -43,6 +44,7 @@ export default function SettingsPage() {
       {saved && <div className="mb-6"><Notice tone="clear" title={saved} /></div>}
       {tab === "team" && <Team {...props} />}
       {tab === "cards" && <TicketPermissions key={JSON.stringify(data.roles)} {...props} />}
+      {tab === "done" && <DodSettings key={JSON.stringify(data.workflow.dodPolicy)} {...props} />}
       {tab === "workflow" && <Workflow {...props} />}
       {tab === "ai" && <AiModels {...props} />}
     </>

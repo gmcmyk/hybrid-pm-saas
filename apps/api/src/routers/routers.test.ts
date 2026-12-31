@@ -117,7 +117,7 @@ describe("workspace", () => {
   it("moves work items between the project's own columns", async () => {
     const item = (await workspace()).workItems.find((i) => i.code === "US-3")!;
     const url = `/api/projects/${projectId}/work-items/${item.id}`;
-    expect((await call("PATCH", url, as("developer").id, { status: "in_progress" })).status).toBe(204);
+    expect((await call("PATCH", url, as("developer").id, { status: "in_progress" })).status).toBe(200);
     expect((await workspace()).workItems.find((i) => i.code === "US-3")!.status).toBe("in_progress");
     expect((await call("PATCH", url, as("developer").id, { status: "todo" })).status).toBe(400);
   });
@@ -142,8 +142,8 @@ describe("changing a project", () => {
     const card = before.workItems.find((w) => w.sprintCode && w.type === "user_story")!;
     const edit = { action: "update_card", code: card.code, changes: { title: "Clearer title", story_points: 5, assignee_member_id: as("project_manager").memberships[0]!.memberId, release_train_code: null } };
     expect((await change("developer", edit)).status).toBe(403);
-    expect((await change("developer", { ...edit, changes: { status: card.status } })).status).toBe(204);
-    expect((await change("product_owner", edit)).status).toBe(204);
+    expect((await change("developer", { ...edit, changes: { status: card.status } })).status).toBe(200);
+    expect((await change("product_owner", edit)).status).toBe(200);
     const find = async () => (await workspace()).workItems.find((w) => w.code === card.code)!;
     expect(await find()).toMatchObject({ title: "Clearer title", storyPoints: 5, releaseTrainCode: null, assigneeMemberId: edit.changes.assignee_member_id, sprintCode: card.sprintCode });
 
@@ -158,7 +158,7 @@ describe("changing a project", () => {
     expect((await permit({ user_story: ["edit", "change_status"], task: ["create", "edit", "change_status"] })).status).toBe(204);
     expect((await workspace("developer")).me.ticketPermissions.user_story).toEqual(["edit", "change_status"]);
     const restore = { title: card.title, release_train_code: card.releaseTrainCode };
-    expect((await change("developer", { ...edit, changes: restore })).status).toBe(204);
+    expect((await change("developer", { ...edit, changes: restore })).status).toBe(200);
 
     // Closing, changing the type and creating are each checked, on every way in.
     const last = before.project.workflow.columns.at(-1)!.key;
@@ -181,9 +181,78 @@ describe("changing a project", () => {
     expect(refused).toMatchObject({ status: 400, body: { message: expect.stringContaining("SPR-404") } });
     expect((await change("developer", rename)).status).toBe(403);
     expect(await workspace()).toEqual(before);
-    expect((await change("product_owner", rename)).status).toBe(204);
+    expect((await change("product_owner", rename)).status).toBe(200);
     expect((await workspace()).releaseTrains.find((t) => t.code === train.code)!.name).toBe("Renamed train");
     await change("product_owner", { ...rename, changes: { name: train.name } });
+  });
+});
+
+describe("the Definition of Done", () => {
+  const save = (role: string, dodPolicy: object) => call<{ message: string }>("PATCH", `/api/projects/${projectId}/governance/dod-policy`, as(role).id, dodPolicy);
+  const find = async (code: string) => (await workspace()).workItems.find((w) => w.code === code)!;
+  const move = async (role: string, code: string, status: string) =>
+    call<{ warnings: string[]; message: string }>("PATCH", `/api/projects/${projectId}/work-items/${(await find(code)).id}`, as(role).id, { status });
+  const check = async (role: string, code: string, change: object) =>
+    call<{ message: string }>("PATCH", `/api/projects/${projectId}/work-items/${(await find(code)).id}/checklist`, as(role).id, change);
+  const claude = async (role: string, changes: object) =>
+    (await call<{ result: { isError: boolean; content: { text: string }[] } }>("POST", "/api/mcp", as(role).id, {
+      jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "update_work_item", arguments: { project: "portal", code: "US-3", changes } },
+    })).body.result;
+
+  it("warns by default, and in strict mode stops everyone but a Project Admin in person", async () => {
+    const { project: { workflow } } = await workspace();
+    const policy = workflow.dodPolicy!;
+    const last = workflow.columns.at(-1)!.key;
+    const { status: start, checklist } = await find("US-3");
+    expect(checklist.map((i) => i.id)).toContain("story-accepted");
+
+    const warned = await move("developer", "US-3", last);
+    expect(warned).toMatchObject({ status: 200, body: { warnings: [expect.stringContaining("4 required checklist items are still open")] } });
+    expect((await move("developer", "US-3", start)).body.warnings).toEqual([]);
+
+    expect((await save("project_manager", policy)).status).toBe(403);
+    const unknown = { ...policy, baselineRulesByType: { task: [{ id: "x", label: "X", required: true, requiredSignOffRole: "pope" }] } };
+    expect((await save("project_admin", unknown)).status).toBe(400);
+    expect((await save("project_admin", { ...policy, enforcementMode: "strict" })).status).toBe(204);
+
+    expect(await move("developer", "US-3", last)).toMatchObject({ status: 409, body: { message: expect.stringContaining("The tests pass") } });
+    const viaChanges = await call("POST", `/api/projects/${projectId}/changes`, as("product_owner").id, { changes: [{ action: "add_card", card: { type: "task", title: "Done at once", status: last } }] });
+    expect(viaChanges.status).toBe(409);
+    // Claude connects as the Project Admin here, and still has to meet the Definition of Done.
+    const refused = await claude("project_admin", { status: last });
+    expect(refused).toMatchObject({ isError: true });
+    expect(refused.content[0]!.text).toContain("still open");
+    expect((await claude("project_admin", { title: "Update contact details" })).isError).toBe(false);
+    expect((await find("US-3")).status).toBe(start);
+    expect((await move("project_admin", "US-3", last)).body.warnings).toHaveLength(1);
+    await move("project_admin", "US-3", start);
+
+    // Ticking needs the right to verify, and a sign-off needs the role.
+    const tick = (itemId: string, completed = true) => ({ action: "tick", itemId, completed });
+    expect((await check("developer", "US-3", tick("story-tests"))).status).toBe(403);
+    expect(await check("project_manager", "US-3", tick("story-accepted"))).toMatchObject({ status: 403, body: { message: expect.stringContaining("product_owner") } });
+    for (const id of ["story-criteria", "story-review", "story-tests"]) expect((await check("project_manager", "US-3", tick(id))).status).toBe(204);
+    expect((await check("product_owner", "US-3", tick("story-accepted"))).status).toBe(204);
+    expect((await find("US-3")).checklist.find((i) => i.id === "story-accepted")).toMatchObject({ completed: true, completedBy: as("product_owner").name });
+
+    // The card's own items count too.
+    expect((await check("developer", "US-3", { action: "add", label: "No", required: true, requiredSignOffRole: null })).status).toBe(403);
+    expect((await check("product_owner", "US-3", { action: "add", label: "Legal agrees", required: true, requiredSignOffRole: null })).status).toBe(204);
+    expect(await move("developer", "US-3", last)).toMatchObject({ status: 409, body: { message: expect.stringContaining("1 required checklist item is still open: Legal agrees") } });
+    expect((await check("product_owner", "US-3", { action: "remove", itemId: "story-tests" })).status).toBe(409);
+    const own = (await find("US-3")).checklist.find((i) => i.source === "card_custom")!;
+    expect((await check("product_owner", "US-3", tick(own.id))).status).toBe(204);
+    expect(await move("developer", "US-3", last)).toMatchObject({ status: 200, body: { warnings: [] } });
+
+    // Puts everything back.
+    await move("project_admin", "US-3", start);
+    await check("product_owner", "US-3", { action: "remove", itemId: own.id });
+    for (const { id } of checklist) await check("project_admin", "US-3", tick(id, false));
+    expect((await find("US-3")).checklist).toEqual(checklist);
+    expect((await save("project_admin", { ...policy, enforcementMode: "disabled" })).status).toBe(204);
+    expect((await move("developer", "US-3", last)).body.warnings).toEqual([]);
+    await move("developer", "US-3", start);
+    expect((await save("project_admin", policy)).status).toBe(204);
   });
 });
 

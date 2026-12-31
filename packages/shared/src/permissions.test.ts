@@ -14,6 +14,13 @@ describe("default ticket permissions", () => {
       }
     }
   });
+  it("let whoever can close a card tick its checklist", () => {
+    for (const key of Object.keys(DEFAULT_TICKET_PERMISSIONS)) {
+      for (const type of WorkItemTypeSchema.options) {
+        if (canMutateTicket(role(key), type, "close")) expect(canMutateTicket(role(key), type, "verify_dod")).toBe(true);
+      }
+    }
+  });
   it("leave closing bugs and stories to those who verify them", () => {
     expect(canMutateTicket(role("developer"), "bug", "create")).toBe(true);
     expect(canMutateTicket(role("developer"), "bug", "close")).toBe(false);

@@ -14,6 +14,8 @@ import {
 } from "@hybrid-pm/db";
 import {
   assertRoleCanMutateTicket,
+  DEFAULT_TICKET_PERMISSIONS,
+  type DodAccess,
   type KanbanConfig,
   KanbanConfigSchema,
   type ProjectAiConfig,
@@ -36,13 +38,13 @@ export interface ProjectScope {
   projectId: string;
 }
 
-interface AdminAction {
+export interface AdminAction {
   actingUserId: string;
   projectId: string;
 }
 
 /** What an active member may see and do. */
-export type ProjectAccess = ProjectScope & TicketAccess & { memberId: string; permissions: ProjectPermission[] };
+export type ProjectAccess = ProjectScope & TicketAccess & DodAccess & { memberId: string; permissions: ProjectPermission[] };
 
 type Member = typeof projectMembers.$inferSelect;
 
@@ -53,6 +55,7 @@ async function requireActiveMember(executor: Database | Transaction, { actingUse
       memberId: projectMembers.id,
       organizationId: projectMembers.organizationId,
       projectId: projectMembers.projectId,
+      roleKey: projectRoles.key,
       isProjectAdmin: projectRoles.isProjectAdmin,
       permissions: projectRoles.permissions,
       ticketPermissions: projectRoles.ticketPermissions,
@@ -85,6 +88,15 @@ export async function requireProjectPermission(
   return access;
 }
 
+/**
+ * What Claude may do for someone: the same with cards as their role, but without a Project Admin's
+ * power to pass the Definition of Done, and without any role's sign-off.
+ */
+export const asClaude = (access: ProjectAccess): ProjectAccess => ({
+  ...access, isProjectAdmin: false, roleKey: null,
+  ticketPermissions: access.isProjectAdmin ? DEFAULT_TICKET_PERMISSIONS.project_admin! : access.ticketPermissions,
+});
+
 /** The one check for everything that writes a ticket, whether a person, the assistant or Claude Code asks. */
 export function requireTicketActions(access: TicketAccess, type: WorkItemType, ...actions: TicketAction[]): void {
   try {
@@ -99,7 +111,7 @@ export function requireTicketActions(access: TicketAccess, type: WorkItemType, .
  * Runs `change` in a transaction as an active Project Admin. The project row is locked first, so
  * governance changes to one project run one at a time and the checks below cannot race.
  */
-function asProjectAdmin<T>(
+export function asProjectAdmin<T>(
   action: AdminAction,
   change: (tx: Transaction, scope: ProjectScope, project: typeof projects.$inferSelect) => Promise<T>,
 ): Promise<T> {
@@ -329,7 +341,7 @@ export async function updateProjectAiConfig(
   });
 }
 
-async function updateProject(
+export async function updateProject(
   tx: Transaction,
   { organizationId, projectId }: ProjectScope,
   change: Partial<Pick<typeof projects.$inferSelect, "workflowConfigJson" | "aiConfigJson" | "sprintCadenceDays" | "description">>,

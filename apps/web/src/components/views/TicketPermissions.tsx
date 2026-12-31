@@ -34,7 +34,7 @@ export function TicketPermissions({ settings, onSaved }: { settings: ProjectSett
     <section>
       <h2 className="text-lg">What each role can do with cards</h2>
       <p className="mt-1 mb-4 max-w-[75ch] text-ink-soft">
-        Close means moving a card to {settings.workflow.columns.at(-1)?.name ?? "the last column"}. Move covers every other column. The same rules apply in the app, to AI and to Claude Code. Project Admins can always do everything.
+        Close means moving a card to {settings.workflow.columns.at(-1)?.name ?? "the last column"}. Move covers every other column. Verify means ticking the card&apos;s Definition of Done. The same rules apply in the app, to AI and to Claude Code. Project Admins can always do everything.
       </p>
       {error && <div className="mb-4"><Notice tone="signal" title="The permissions were not saved">{error}</Notice></div>}
       <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Card permissions by role">

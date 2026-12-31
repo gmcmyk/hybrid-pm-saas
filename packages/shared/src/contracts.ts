@@ -4,6 +4,8 @@ import type { DependencyNodeType, DependencyRelationType } from "./engine/depend
 import type { WsjfInputs } from "./engine/planner.js";
 import type { ScheduleCollision } from "./engine/scheduler.js";
 import type {
+  DodItem,
+  DodRule,
   ModelTier,
   ProjectAiConfig,
   ProjectPermission,
@@ -320,6 +322,19 @@ export interface WorkspaceLink {
   relationType: DependencyRelationType;
 }
 
+export interface ChecklistItem extends DodRule {
+  source: DodItem["source"];
+  completed: boolean;
+  /** A name, or null if it is not ticked or the person has left. */
+  completedBy: string | null;
+  completedAt: string | null;
+}
+
+/** What went ahead although the Definition of Done was not met. */
+export interface MoveResult {
+  warnings: string[];
+}
+
 export interface Workspace {
   project: {
     id: string;
@@ -330,8 +345,8 @@ export interface Workspace {
     sprintCadenceDays: number;
     workflow: WorkflowConfig;
   };
-  me: { memberId: string; isProjectAdmin: boolean; permissions: ProjectPermission[]; ticketPermissions: RoleTicketPermissions };
-  members: { id: string; name: string; roleName: string; status: "invited" | "active" | "blocked" }[];
+  me: { memberId: string; roleKey: string | null; isProjectAdmin: boolean; permissions: ProjectPermission[]; ticketPermissions: RoleTicketPermissions };
+  members: { id: string; name: string; roleKey: string; roleName: string; status: "invited" | "active" | "blocked" }[];
   milestones: {
     code: string;
     name: string;
@@ -387,6 +402,8 @@ export interface Workspace {
     derivedDueDate: string | null;
     /** Empty for finished items. */
     milestoneImpact: string[];
+    /** The Definition of Done: the project's standard items, then the card's own. */
+    checklist: ChecklistItem[];
   }[];
   /** Stored dependencies, plus the `delivers_for` links implied by parents, tasks and milestones. */
   links: WorkspaceLink[];

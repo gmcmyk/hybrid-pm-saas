@@ -77,7 +77,43 @@ export const MethodologyConfigSchema = z.object({
 });
 export type MethodologyConfig = z.infer<typeof MethodologyConfigSchema>;
 
-export const WorkflowConfigSchema = KanbanConfigSchema.extend({ methodology: MethodologyConfigSchema });
+export const DodRuleSchema = z.strictObject({
+  id: z.string().trim().min(1).max(64),
+  label: z.string().trim().min(1).max(300),
+  required: z.boolean(),
+  /** Key of the project role that has to tick it. Null means anyone who may verify. */
+  requiredSignOffRole: z.string().trim().min(1).nullable(),
+});
+export type DodRule = z.infer<typeof DodRuleSchema>;
+
+export const ProjectDodPolicySchema = z.strictObject({
+  enforcementMode: z.enum(["strict", "warning_only", "disabled"]),
+  baselineRulesByType: z.partialRecord(
+    WorkItemTypeSchema,
+    z.array(DodRuleSchema).max(50).refine((rules) => new Set(rules.map((r) => r.id)).size === rules.length, "Item ids must be unique"),
+  ),
+});
+export type ProjectDodPolicy = z.infer<typeof ProjectDodPolicySchema>;
+
+/** An item on one card. Standard items are stored only while ticked. */
+export interface DodItem extends DodRule {
+  source: "project_baseline" | "card_custom";
+  completed: boolean;
+  completedByUserId: string | null;
+  completedAt: string | null;
+}
+
+export const ChecklistChangeSchema = z.discriminatedUnion("action", [
+  z.strictObject({ action: z.literal("tick"), itemId: z.string(), completed: z.boolean() }),
+  DodRuleSchema.omit({ id: true }).extend({ action: z.literal("add") }),
+  z.strictObject({ action: z.literal("remove"), itemId: z.string() }),
+]);
+export type ChecklistChange = z.infer<typeof ChecklistChangeSchema>;
+
+/** A board to copy into new projects, with its Definition of Done. */
+export const KanbanTemplateSchema = KanbanConfigSchema.extend({ dodPolicy: ProjectDodPolicySchema.optional() });
+
+export const WorkflowConfigSchema = KanbanTemplateSchema.extend({ methodology: MethodologyConfigSchema });
 export type WorkflowConfig = z.infer<typeof WorkflowConfigSchema>;
 
 /** One role's row of the grid. A type that is left out allows nothing. */

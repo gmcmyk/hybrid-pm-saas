@@ -1,6 +1,7 @@
 "use client";
 import type { CurrentUser } from "@hybrid-pm/shared";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { Warnings } from "@/components/Warnings";
 import { type ApiClient, ApiRequestError, createApiClient, errorMessage, listDevUsers } from "./apiClient";
 
 const STORAGE_KEY = "hybrid-pm:dev-user";
@@ -29,6 +30,8 @@ export function SessionProvider({ children, fallback }: { children: ReactNode; f
   const [userId, setUserId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const [warnings, setWarnings] = useState<string[]>([]);
+
   const refreshUsers = useCallback(async () => {
     try {
       setUsers(await listDevUsers());
@@ -53,10 +56,15 @@ export function SessionProvider({ children, fallback }: { children: ReactNode; f
     users?.find((u) => u.memberships.some((m) => m.isProjectAdmin)) ??
     users?.[0];
   const activeId = user?.id;
-  const api = useMemo(() => (activeId ? createApiClient(activeId) : null), [activeId]);
+  const api = useMemo(() => (activeId ? createApiClient(activeId, setWarnings) : null), [activeId]);
 
   if (!users || !user || !api) {
     return fallback(error ?? (users ? "There are no users yet. Run pnpm db:seed, then reload the page." : null));
   }
-  return <SessionContext.Provider value={{ user, users, api, actAs, refreshUsers }}>{children}</SessionContext.Provider>;
+  return (
+    <SessionContext.Provider value={{ user, users, api, actAs, refreshUsers }}>
+      {children}
+      <Warnings warnings={warnings} onClose={() => setWarnings([])} />
+    </SessionContext.Provider>
+  );
 }

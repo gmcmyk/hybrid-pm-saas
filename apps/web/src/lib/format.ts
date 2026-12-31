@@ -42,5 +42,4 @@ export const PERMISSIONS: Record<ProjectPermission, string> = {
   "members:manage": "Manage members",
   "project:configure": "Configure the project",
 };
-/** Verifying the Definition of Done is left out until there is one. */
-export const TICKET_ACTIONS: Partial<Record<TicketAction, string>> = { create: "Create", edit: "Edit", change_status: "Move", close: "Close" };
+export const TICKET_ACTIONS: Record<TicketAction, string> = { create: "Create", edit: "Edit", change_status: "Move", verify_dod: "Verify", close: "Close" };

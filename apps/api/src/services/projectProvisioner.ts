@@ -11,7 +11,9 @@ import {
   users,
 } from "@hybrid-pm/db";
 import {
-  KanbanConfigSchema,
+  DEFAULT_DOD_POLICY,
+  KanbanTemplateSchema,
+  limitSignOffsTo,
   MethodologyConfigSchema,
   ProjectAiConfigSchema,
   RolesTemplateConfigSchema,
@@ -64,7 +66,7 @@ export async function provisionProject(input: ProvisionProjectInput) {
       .where(eq(users.id, input.initialProjectAdminUserId));
     if (!adminUser) throw new ServiceError(404, "user_not_found", "Initial Project Admin user not found");
 
-    const kanban = await loadTemplate(tx, "kanban", KanbanConfigSchema, templateIds.kanban);
+    const { columns, dodPolicy = DEFAULT_DOD_POLICY } = await loadTemplate(tx, "kanban", KanbanTemplateSchema, templateIds.kanban);
     const methodology = await loadTemplate(tx, "methodology", MethodologyConfigSchema, templateIds.methodology);
     const aiConfig = await loadTemplate(tx, "ai_preset", ProjectAiConfigSchema, templateIds.aiPreset);
     const { roles } = await loadTemplate(tx, "roles", RolesTemplateConfigSchema, templateIds.roles);
@@ -77,7 +79,7 @@ export async function provisionProject(input: ProvisionProjectInput) {
         name: input.name,
         description: input.description,
         sprintCadenceDays: input.sprintCadenceDays ?? 14,
-        workflowConfigJson: { ...kanban, methodology },
+        workflowConfigJson: { columns, methodology, dodPolicy: limitSignOffsTo(dodPolicy, roles.map((r) => r.key)) },
         aiConfigJson: aiConfig,
       })
       .onConflictDoNothing({ target: [projects.organizationId, projects.code] })

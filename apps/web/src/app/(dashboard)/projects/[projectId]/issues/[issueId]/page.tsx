@@ -5,6 +5,7 @@ import { AskAbout } from "@/components/assistant/Assistant";
 import { Empty, Notice, SectionTitle, TypeMark } from "@/components/ui";
 import { EntityLink, LinkedText, PaidImpact } from "@/components/ui/EntityLink";
 import { EditCardButton } from "@/components/views/CardEditor";
+import { Checklist } from "@/components/views/Checklist";
 import { canMoveCard, StatusOptions } from "@/components/views/StatusSelect";
 import { entitiesOf, parentChain, splitDescription } from "@/lib/entities";
 import { longDate, points } from "@/lib/format";
@@ -61,6 +62,7 @@ export default function IssuePage() {
             ? <ul className="list-disc space-y-1 pl-5">{criteria.map((c, i) => <li key={i}><LinkedText text={c} /></li>)}</ul>
             : <p>None written yet. Edit the card to add them, or ask AI to suggest some.</p>}
         </section>
+        <Checklist key={item.id} card={item} />
         <PaidImpact code={item.code} />
         <References title="Part of" codes={chain} none="It is not part of anything larger." />
         <References title="Blocked by" codes={related("targetCode", "sourceCode")} none="Nothing blocks it." />

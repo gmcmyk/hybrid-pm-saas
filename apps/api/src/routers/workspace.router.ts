@@ -1,8 +1,9 @@
-import { KanbanConfigSchema, ProjectChangesSchema, ProjectPermissionSchema } from "@hybrid-pm/shared";
+import { ChecklistChangeSchema, KanbanConfigSchema, type MoveResult, ProjectChangesSchema, ProjectDodPolicySchema, ProjectPermissionSchema } from "@hybrid-pm/shared";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { parseInput } from "../errors.js";
 import { getCurrentUser } from "../services/currentUser.js";
+import { changeChecklist, updateDodPolicy } from "../services/definitionOfDone.js";
 import { applyProjectChanges } from "../services/projectChanges.js";
 import {
   blockProjectMember,
@@ -45,20 +46,26 @@ export async function workspaceRouter(
     getProjectSettings(await requireProjectPermission(actionOf(request), "project:configure")),
   );
 
-  app.patch("/api/projects/:projectId/work-items/:workItemId", async (request, reply) => {
+  app.patch("/api/projects/:projectId/work-items/:workItemId", async (request): Promise<MoveResult> => {
     const scope = await requireProjectPermission(actionOf(request), "project:view");
     const { workItemId } = parseInput(z.object({ workItemId: z.uuid() }), request.params);
     const { status } = parseInput(z.strictObject({ status: z.string() }), request.body);
-    await updateWorkItemStatus(scope, workItemId, status);
+    return { warnings: await updateWorkItemStatus(scope, workItemId, status) };
+  });
+
+  app.patch("/api/projects/:projectId/work-items/:workItemId/checklist", async (request, reply) => {
+    const action = actionOf(request);
+    const access = await requireProjectPermission(action, "project:view");
+    const { workItemId } = parseInput(z.object({ workItemId: z.uuid() }), request.params);
+    await changeChecklist(access, action.actingUserId, workItemId, parseInput(ChecklistChangeSchema, request.body));
     return reply.status(204).send();
   });
 
   /** Card edits, and changes the assistant proposed. Each kind of change checks its own permission. */
-  app.post("/api/projects/:projectId/changes", async (request, reply) => {
+  app.post("/api/projects/:projectId/changes", async (request): Promise<MoveResult> => {
     const action = actionOf(request);
     const { changes } = parseInput(z.strictObject({ changes: ProjectChangesSchema }), request.body);
-    await applyProjectChanges(action, changes);
-    return reply.status(204).send();
+    return { warnings: await applyProjectChanges(action, changes) };
   });
 
   app.put("/api/projects/:projectId/members", async (request) =>
@@ -79,6 +86,11 @@ export async function workspaceRouter(
   app.patch("/api/projects/:projectId/governance/ticket-permissions", async (request, reply) => {
     const { roles } = parseInput(z.strictObject({ roles: TicketPermissionsUpdateSchema }), request.body);
     await updateTicketPermissions({ ...actionOf(request), roles });
+    return reply.status(204).send();
+  });
+
+  app.patch("/api/projects/:projectId/governance/dod-policy", async (request, reply) => {
+    await updateDodPolicy({ ...actionOf(request), dodPolicy: parseInput(ProjectDodPolicySchema, request.body) });
     return reply.status(204).send();
   });
 

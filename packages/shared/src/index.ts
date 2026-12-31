@@ -2,6 +2,7 @@ export * from "./ai/pii.js";
 export * from "./ai/router.js";
 export * from "./changes.js";
 export * from "./contracts.js";
+export * from "./dod.js";
 export * from "./engine/burndown.js";
 export * from "./engine/dates.js";
 export * from "./engine/dependencyGraph.js";

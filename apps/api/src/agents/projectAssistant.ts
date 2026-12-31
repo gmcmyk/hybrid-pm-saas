@@ -39,6 +39,7 @@ Changes: only when the user asks for one, fill in changes. Nothing happens until
 - schedule_sprints dates every sprint one after another. It takes first_start_date, only if the user gave that date.
 - update_release_train takes name and customer_value_objective.
 - Give only the fields that change. Changes run in order.
+- You cannot tick or change a card's checklist, its Definition of Done. That is done on the card.
 - You cannot delete anything, or change dependencies, milestones, waterfall tasks or roles. The vision is edited on Overview. New plans come from the planning coach in AI Chat.
 - Notes in [square brackets] at the end of your earlier answers were added by the app. Never write them.`;
 
@@ -77,6 +78,7 @@ function describePage({ view, code }: Page, { workItems, links }: Workspace) {
     view, code,
     ...(item && {
       type: item.type, title: item.title, description: item.description, businessValue: item.businessValue,
+      openChecklistItems: item.checklist.filter((i) => !i.completed).map((i) => (i.required ? i.label : `${i.label} (optional)`)),
       contains: workItems.filter((w) => w.parentCode === code).map((w) => w.code),
       links: links.filter((l) => l.sourceCode === code || l.targetCode === code)
         .map(({ sourceCode, relationType, targetCode }) => `${sourceCode} ${relationType} ${targetCode}`),

@@ -2,13 +2,16 @@ import {
   and, db, eq, organizations, projectMembers, projectRoles, projects, releaseTrains, systemTemplates, users, workItems,
 } from "@hybrid-pm/db";
 import {
+  cardChecklist,
   deriveDatesFromWaterfall,
+  dodPolicyOf,
   moveAction,
   ProjectAiConfigSchema,
   type ProjectSettings,
   type Workspace,
 } from "@hybrid-pm/shared";
 import { ServiceError } from "../errors.js";
+import { checkDod } from "./definitionOfDone.js";
 import { type ProjectAccess, type ProjectScope, requireTicketActions } from "./projectGovernance.js";
 import { findImpact, loadProjectPlan } from "./projectPlan.js";
 import { describeCollisions } from "./projectSchedule.js";
@@ -27,7 +30,7 @@ const loadMembers = ({ organizationId, projectId }: ProjectScope) =>
   db
     .select({
       id: projectMembers.id, userId: users.id, name: users.name, email: users.email, status: projectMembers.status,
-      roleId: projectRoles.id, roleName: projectRoles.name,
+      roleId: projectRoles.id, roleKey: projectRoles.key, roleName: projectRoles.name,
     })
     .from(projectMembers)
     .innerJoin(users, eq(users.id, projectMembers.userId))
@@ -37,7 +40,7 @@ const loadMembers = ({ organizationId, projectId }: ProjectScope) =>
 
 /** Everything the planning views show. The caller supplies access from requireProjectPermission. */
 export async function getWorkspace(access: ProjectAccess): Promise<Workspace> {
-  const { organizationId, projectId, memberId, isProjectAdmin, permissions, ticketPermissions } = access;
+  const { organizationId, projectId, memberId, roleKey, isProjectAdmin, permissions, ticketPermissions } = access;
   const { project, organizationName } = await loadProject(access);
   const plan = await loadProjectPlan(access);
   const trains = await db
@@ -51,6 +54,8 @@ export async function getWorkspace(access: ProjectAccess): Promise<Workspace> {
   );
   const codeOf = (id: string) => codes.get(id) ?? id;
   const optionalCode = (id: string | null) => (id === null ? null : codeOf(id));
+  const nameByUser = new Map(members.map((m) => [m.userId, m.name]));
+  const dodPolicy = dodPolicyOf(project.workflowConfigJson);
   const memberByUser = new Map(members.map((m) => [m.userId, m.id]));
   const typeOf = (id: string) =>
     plan.itemById.has(id) ? "work_item" as const : plan.taskById.has(id) ? "waterfall_task" as const : "milestone" as const;
@@ -63,8 +68,8 @@ export async function getWorkspace(access: ProjectAccess): Promise<Workspace> {
       id: project.id, code: project.code, name: project.name, description: project.description, organizationName,
       sprintCadenceDays: project.sprintCadenceDays, workflow: project.workflowConfigJson,
     },
-    me: { memberId, isProjectAdmin, permissions, ticketPermissions },
-    members: members.map(({ id, name, roleName, status }) => ({ id, name, roleName, status })),
+    me: { memberId, roleKey, isProjectAdmin, permissions, ticketPermissions },
+    members: members.map(({ id, name, roleKey: key, roleName, status }) => ({ id, name, roleKey: key, roleName, status })),
     milestones: plan.milestones
       .map((m) => ({
         code: m.externalCode, name: m.name, description: m.description, isPaidDeliverable: m.isPaidDeliverable,
@@ -100,6 +105,9 @@ export async function getWorkspace(access: ProjectAccess): Promise<Workspace> {
         businessValue: i.businessValue, storyPoints: i.storyPoints,
         derivedStartDate: i.derivedStartDate, derivedDueDate: i.derivedDueDate,
         milestoneImpact: i.status === done ? [] : findImpact(i.id, plan).badges,
+        checklist: cardChecklist(dodPolicy, i.type, i.dodChecklistJson).map(({ completedByUserId, ...item }) => ({
+          ...item, completedBy: nameByUser.get(completedByUserId ?? "") ?? null,
+        })),
       }))
       .sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true })),
     links: plan.impactEdges.map((e) => ({
@@ -134,9 +142,9 @@ export async function getProjectSettings(access: ProjectAccess): Promise<Project
   };
 }
 
-/** Moves a work item to another column of the project's board. */
-export async function updateWorkItemStatus(access: ProjectAccess, workItemId: string, status: string): Promise<void> {
-  await db.transaction(async (tx) => {
+/** Moves a work item to another column of the project's board. Returns warnings from the Definition of Done. */
+export async function updateWorkItemStatus(access: ProjectAccess, workItemId: string, status: string): Promise<string[]> {
+  return db.transaction(async (tx) => {
     // Shares the lock that column changes take, so a column cannot vanish while an item moves to it.
     const [project] = await tx
       .select()
@@ -149,9 +157,13 @@ export async function updateWorkItemStatus(access: ProjectAccess, workItemId: st
     const thisItem = and(
       eq(workItems.id, workItemId), eq(workItems.organizationId, access.organizationId), eq(workItems.projectId, access.projectId),
     );
-    const [item] = await tx.select({ type: workItems.type }).from(workItems).where(thisItem).for("update");
+    const [item] = await tx.select().from(workItems).where(thisItem).for("update");
     if (!item) throw new ServiceError(404, "work_item_not_found", "Work item not found in this project");
     requireTicketActions(access, item.type, moveAction(status, project.workflowConfigJson.columns));
+    const warnings = checkDod(access, project.workflowConfigJson, {
+      code: item.externalCode, type: item.type, checklist: item.dodChecklistJson, from: item.status, to: status,
+    });
     await tx.update(workItems).set({ status }).where(thisItem);
+    return warnings;
   });
 }

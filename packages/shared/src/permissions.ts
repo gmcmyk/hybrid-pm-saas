@@ -15,16 +15,16 @@ export const DEFAULT_TICKET_PERMISSIONS: Record<string, RoleTicketPermissions> =
   project_admin: everyType(ALL),
   project_manager: everyType(ALL),
   product_owner: {
-    ...everyType(ALL), spike: ["create", "edit", "change_status", "close"],
+    ...everyType(ALL),
     task: ["create", "edit", "change_status"], subtask: ["create", "edit", "change_status"],
   },
   scrum_master: {
     ...everyType(["create", "edit", "change_status"]), epic: ["change_status"], function: ["change_status"],
-    spike: ["create", "edit", "change_status", "close"], task: ["create", "edit", "change_status", "close"], subtask: ["create", "edit", "change_status", "close"],
+    spike: ALL, task: ALL, subtask: ALL,
   },
   developer: {
     epic: [], function: [], user_story: ["change_status"], bug: ["create", "edit", "change_status"],
-    spike: ["create", "edit", "change_status", "close"], task: ["create", "edit", "change_status", "close"], subtask: ["create", "edit", "change_status", "close"],
+    spike: ALL, task: ALL, subtask: ALL,
   },
   qa_engineer: { ...everyType(["change_status", "verify_dod", "close"]), epic: [], function: [], bug: ALL },
   tech_lead: { ...everyType(ALL), epic: ["edit", "change_status"], function: ["edit", "change_status"], user_story: ["create", "edit", "change_status", "verify_dod"] },
@@ -49,7 +49,7 @@ const TYPES: Record<WorkItemType, string> = {
   epic: "epics", function: "functions", user_story: "stories", spike: "spikes", bug: "bugs", task: "tasks", subtask: "subtasks",
 };
 const VERBS: Record<TicketAction, string> = {
-  create: "create", edit: "edit", change_status: "move", verify_dod: "verify", close: "close",
+  create: "create", edit: "edit", change_status: "move", verify_dod: "tick the checklist of", close: "close",
 };
 
 /** Throws a TicketPermissionError, in words for the user, unless the role may do all of `actions`. */

@@ -3,6 +3,7 @@ import {
 } from "@hybrid-pm/db";
 import { detectDependencyCycles, moveAction, type NewWorkItem, type WorkItemChanges, type WorkItemType } from "@hybrid-pm/shared";
 import { ServiceError } from "../errors.js";
+import { checkDod } from "./definitionOfDone.js";
 import { loadAssignableMembers } from "./excelIngestion.js";
 import { type ProjectAccess, type ProjectScope, requireTicketActions } from "./projectGovernance.js";
 import { recalculateProjectSchedule } from "./projectSchedule.js";
@@ -54,6 +55,7 @@ async function loadLookup(tx: Transaction, scope: ProjectScope) {
   };
   return {
     columns: project.workflowConfigJson.columns.map((c) => c.key),
+    workflow: project.workflowConfigJson,
     move: (status: string) => moveAction(status, project.workflowConfigJson.columns),
     items: itemRows,
     /** Milestones, waterfall tasks and work items share one set of codes. */
@@ -107,24 +109,29 @@ function nextCode(type: WorkItemType, used: ReadonlySet<string>): string {
   return `${PREFIXES[type]}-${highest + 1}`;
 }
 
-/** Adds all the items or none, and returns their new codes in order. The role must be allowed to create each type. */
-export function createWorkItems(scope: ProjectAccess, items: (NewWorkItem & Assignee)[], on: Runner = db): Promise<string[]> {
+/** Adds all the items or none, and returns their new codes in order, with warnings from the Definition of Done. The role must be allowed to create each type. */
+export function createWorkItems(scope: ProjectAccess, items: (NewWorkItem & Assignee)[], on: Runner = db): Promise<{ codes: string[]; warnings: string[] }> {
   return editing(on, scope, async (tx, lookup) => {
     const { organizationId, projectId } = scope;
+    const warnings: string[] = [];
     const rows = items.map((item) => {
       const closes = item.status !== undefined && lookup.move(item.status) === "close";
       requireTicketActions(scope, item.type, "create", ...(closes ? (["close"] as const) : []));
       const externalCode = nextCode(item.type, lookup.usedCodes);
       lookup.usedCodes.add(externalCode);
-      return { status: lookup.columns[0], ...toColumns(item, lookup), organizationId, projectId, externalCode, type: item.type, title: item.title };
+      const columns = toColumns(item, lookup);
+      if (item.status !== undefined) {
+        warnings.push(...checkDod(scope, lookup.workflow, { code: externalCode, type: item.type, checklist: [], from: null, to: item.status }));
+      }
+      return { status: lookup.columns[0], ...columns, organizationId, projectId, externalCode, type: item.type, title: item.title };
     });
     await tx.insert(workItems).values(rows);
-    return rows.map((r) => r.externalCode);
+    return { codes: rows.map((r) => r.externalCode), warnings };
   });
 }
 
-/** Changes one item, if the role may do so for its type. */
-export function updateWorkItem(scope: ProjectAccess, itemCode: string, changes: WorkItemChanges & Assignee, on: Runner = db): Promise<void> {
+/** Changes one item, if the role may do so for its type. Returns warnings from the Definition of Done. */
+export function updateWorkItem(scope: ProjectAccess, itemCode: string, changes: WorkItemChanges & Assignee, on: Runner = db): Promise<string[]> {
   return editing(on, scope, async (tx, lookup) => {
     const item = lookup.item(itemCode);
     const { status, ...content } = changes;
@@ -145,9 +152,13 @@ export function updateWorkItem(scope: ProjectAccess, itemCode: string, changes: 
         throw new ServiceError(400, "circular_parent", `${changes.parent_code} cannot be the parent of ${itemCode}: it would contain itself`);
       }
     }
+    const warnings = status === undefined ? [] : checkDod(scope, lookup.workflow, {
+      code: itemCode, type: changes.type ?? item.type, checklist: item.dodChecklistJson, from: item.status, to: status,
+    });
     await tx
       .update(workItems)
       .set(columns)
       .where(and(eq(workItems.id, item.id), eq(workItems.organizationId, scope.organizationId), eq(workItems.projectId, scope.projectId)));
+    return warnings;
   });
 }

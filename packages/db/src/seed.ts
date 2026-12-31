@@ -3,6 +3,7 @@
  * Admin has made to templates, models or accounts are never overwritten.
  */
 import {
+  DEFAULT_DOD_POLICY,
   DEFAULT_TICKET_PERMISSIONS,
   type KanbanConfig,
   type MethodologyConfig,
@@ -11,6 +12,7 @@ import {
   type RolesTemplateConfig,
   RolesTemplateConfigSchema,
 } from "@hybrid-pm/shared";
+import { addDodPolicies } from "./dodPolicyUpgrade.js";
 import { and, db, eq, pool, sql, systemModelRegistry, systemTemplates, type Transaction, users } from "./index.js";
 import { moveToTicketPermissions } from "./ticketPermissionUpgrade.js";
 
@@ -99,7 +101,7 @@ const templates: (typeof systemTemplates.$inferInsert)[] = [
     configJson: RolesTemplateConfigSchema.parse({ roles }),
     isDefault: true,
   },
-  { type: "kanban", key: "default", name: "Default Kanban board", configJson: { ...kanban }, isDefault: true },
+  { type: "kanban", key: "default", name: "Default Kanban board", configJson: { ...kanban, dodPolicy: DEFAULT_DOD_POLICY }, isDefault: true },
   {
     type: "methodology",
     key: "default",
@@ -149,6 +151,7 @@ async function upgradeOlderTemplates(tx: Transaction): Promise<void> {
 try {
   await db.transaction(upgradeOlderTemplates);
   await db.transaction((tx) => moveToTicketPermissions(tx, roles));
+  await db.transaction(addDodPolicies);
   const inserted = await db.transaction(async (tx) => ({
     models: (await tx.insert(systemModelRegistry).values(models).onConflictDoNothing().returning()).length,
     templates: (await tx.insert(systemTemplates).values(templates).onConflictDoNothing().returning()).length,

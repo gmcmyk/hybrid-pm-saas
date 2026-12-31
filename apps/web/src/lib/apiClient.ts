@@ -1,7 +1,8 @@
 /** Typed access to every API endpoint. Requests go through the /api/backend rewrite. */
 import type {
-  AgentMessage, ApiError, ApprovedPatch, AssistantAnswer, CoachResponse, CurrentUser, DailyBriefing, DraftWorkbook,
-  ImportResult, ImportRowError, KanbanConfig, ModelRegistryEntry, ProjectAiConfig, ProjectAiConfigPatch, ProjectChange,
+  AgentMessage, ApiError, ApprovedPatch, AssistantAnswer, ChecklistChange, CoachResponse, CurrentUser, DailyBriefing, DraftWorkbook,
+  ImportResult, ImportRowError, KanbanConfig, ModelRegistryEntry, MoveResult, ProjectAiConfig, ProjectAiConfigPatch, ProjectChange,
+  ProjectDodPolicy,
   ProjectPermission, ProjectSettings, RawSheets, ReleaseTrainPlan, RoleTicketPermissions, ReleaseTrainProposal, RepairSuggestions,
   ScheduleWarning, SysadminOverview, WorkflowConfig, Workspace,
 } from "@hybrid-pm/shared";
@@ -69,10 +70,13 @@ export async function tryRequest(userId: string, path: string): Promise<TriedReq
   return { status: response.status, milliseconds: Math.round(performance.now() - started), body };
 }
 
-export function createApiClient(userId: string) {
+/** `onWarnings` hears about cards that moved although their Definition of Done was not met. */
+export function createApiClient(userId: string, onWarnings: (warnings: string[]) => void) {
   const get = <T>(path: string) => send<T>(userId, path);
   const write = <T>(method: "POST" | "PUT" | "PATCH", path: string, json: unknown = {}, accept: number[] = []) =>
     send<T>(userId, path, { method, json, accept });
+
+  const report = ({ warnings }: MoveResult) => onWarnings(warnings);
 
   return {
     me: () => get<CurrentUser>("/me"),
@@ -89,10 +93,13 @@ export function createApiClient(userId: string) {
     // Planning data
     workspace: (projectId: string) => get<Workspace>(`/projects/${projectId}/workspace`),
     moveWorkItem: (projectId: string, workItemId: string, status: string) =>
-      write<void>("PATCH", `/projects/${projectId}/work-items/${workItemId}`, { status }),
+      write<MoveResult>("PATCH", `/projects/${projectId}/work-items/${workItemId}`, { status }).then(report),
+    changeChecklist: (projectId: string, workItemId: string, change: ChecklistChange) =>
+      write<void>("PATCH", `/projects/${projectId}/work-items/${workItemId}/checklist`, change),
 
     /** Makes all the changes or none. */
-    applyChanges: (projectId: string, changes: ProjectChange[]) => write<void>("POST", `/projects/${projectId}/changes`, { changes }),
+    applyChanges: (projectId: string, changes: ProjectChange[]) => 
+      write<MoveResult>("POST", `/projects/${projectId}/changes`, { changes }).then(report),
 
     // Project governance
     settings: (projectId: string) => get<ProjectSettings>(`/projects/${projectId}/settings`),
@@ -103,6 +110,7 @@ export function createApiClient(userId: string) {
       write<{ id: string }>("PATCH", `/projects/${projectId}/roles/${roleId}`, { permissions }),
     saveTicketPermissions: (projectId: string, roles: { projectRoleId: string; ticketPermissions: RoleTicketPermissions }[]) =>
       write<void>("PATCH", `/projects/${projectId}/governance/ticket-permissions`, { roles }),
+    saveDodPolicy: (projectId: string, policy: ProjectDodPolicy) => write<void>("PATCH", `/projects/${projectId}/governance/dod-policy`, policy),
     saveKanban: (projectId: string, config: KanbanConfig) => write<WorkflowConfig>("PATCH", `/projects/${projectId}/kanban`, config),
     saveDescription: (projectId: string, description: string) =>
       write<{ description: string | null }>("PATCH", `/projects/${projectId}/description`, { description }),

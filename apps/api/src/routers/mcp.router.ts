@@ -1,7 +1,8 @@
 /**
  * A Model Context Protocol server, so tools such as Claude Code can work on a project. It is the
  * stateless form of the Streamable HTTP transport: each POST carries one JSON-RPC message and gets
- * one JSON answer. Every call runs as the signed-in user, with that user's permissions.
+ * one JSON answer. Every call runs as the signed-in user, with that user's permissions, except that it
+ * cannot pass a strict Definition of Done or sign anything off for them.
  */
 import {
   FirstStartSchema, NewWorkItemSchema, type ProjectMembership, SprintChangesSchema, toIsoDate, WorkItemChangesSchema, type Workspace,
@@ -11,7 +12,7 @@ import { z } from "zod";
 import { parseInput, ServiceError } from "../errors.js";
 import { describeBoard } from "../services/boardSummary.js";
 import { getCurrentUser } from "../services/currentUser.js";
-import { requireProjectPermission } from "../services/projectGovernance.js";
+import { asClaude, requireProjectPermission } from "../services/projectGovernance.js";
 import { getWorkspace } from "../services/projectWorkspace.js";
 import { runSprintsInSequence, saveSprint } from "../services/sprintEditing.js";
 import { createWorkItems, updateWorkItem } from "../services/workItemEditing.js";
@@ -57,7 +58,7 @@ const TOOLS: Record<string, Tool> = {
     z.strictObject({ project }), true, async (userId, args) => describeBoard(await loadWorkspace(userId, args.project)),
   ),
   get_work_item: tool(
-    "Read one work item in full, with its description and what it blocks or waits for.",
+    "Read one work item in full, with its description, its Definition of Done checklist, and what it blocks or waits for.",
     z.strictObject({ project, code: z.string().trim().min(1) }), true, async (userId, args) => {
       const { workItems, links, members } = await loadWorkspace(userId, args.project);
       const item = workItems.find((w) => w.code === args.code);
@@ -75,16 +76,17 @@ const TOOLS: Record<string, Tool> = {
     z.strictObject({ project, items: z.array(NewWorkItemSchema).min(1).max(100) }), false, async (userId, args) => {
       const { projectId } = await findProject(userId, args.project);
       const scope = await requireProjectPermission({ actingUserId: userId, projectId }, "project:view");
-      return { added: await createWorkItems(scope, args.items) };
+      const { codes, warnings } = await createWorkItems(asClaude(scope), args.items);
+      return { added: codes, ...(warnings.length > 0 && { warnings }) };
     },
   ),
   update_work_item: tool(
-    "Change a work item, or move it to another column by giving its status. Only the given fields change; null clears one.",
+    "Change a work item, or move it to another column by giving its status. Only the given fields change; null clears one. Before finishing an item, read its checklist: tell the user about any warnings.",
     z.strictObject({ project, code: z.string().trim().min(1), changes: WorkItemChangesSchema }), false, async (userId, args) => {
       const { projectId } = await findProject(userId, args.project);
       const scope = await requireProjectPermission({ actingUserId: userId, projectId }, "project:view");
-      await updateWorkItem(scope, args.code, args.changes);
-      return { updated: args.code };
+      const warnings = await updateWorkItem(asClaude(scope), args.code, args.changes);
+      return { updated: args.code, ...(warnings.length > 0 && { warnings }) };
     },
   ),
   save_sprint: tool(

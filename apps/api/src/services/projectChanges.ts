@@ -8,22 +8,23 @@ class Rehearsed extends Error {}
 
 /**
  * Makes all the changes in order, or none of them, as the acting user. A rehearsal checks the same
- * permissions and rules, then undoes everything.
+ * permissions and rules, then undoes everything. Returns warnings from the Definition of Done.
  */
 export async function applyProjectChanges(
   action: { actingUserId: string; projectId: string }, changes: ProjectChange[], { rehearse = false } = {},
-): Promise<void> {
+): Promise<string[]> {
   const scope = await requireProjectPermission(action, "project:view");
   for (const change of changes) {
     const anyOf = permissionsFor(change);
     if (anyOf) await requireProjectPermission(action, ...anyOf);
   }
+  const warnings: string[] = [];
   try {
     await db.transaction(async (tx) => {
       for (const change of changes) {
         switch (change.action) {
-          case "update_card": await updateWorkItem(scope, change.code, change.changes, tx); break;
-          case "add_card": await createWorkItems(scope, [change.card], tx); break;
+          case "update_card": warnings.push(...(await updateWorkItem(scope, change.code, change.changes, tx))); break;
+          case "add_card": warnings.push(...(await createWorkItems(scope, [change.card], tx)).warnings); break;
           case "update_sprint": await saveSprint(scope, change.code, change.changes, toIsoDate(new Date()), tx); break;
           case "add_sprint": await saveSprint(scope, undefined, change.changes, toIsoDate(new Date()), tx); break;
           case "schedule_sprints": await runSprintsInSequence(scope, change.first_start_date, tx); break;
@@ -35,4 +36,5 @@ export async function applyProjectChanges(
   } catch (error) {
     if (!(error instanceof Rehearsed)) throw error;
   }
+  return warnings;
 }
