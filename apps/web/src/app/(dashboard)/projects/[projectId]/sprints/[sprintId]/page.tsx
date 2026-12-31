@@ -1,23 +1,29 @@
 "use client";
 import { inclusiveDurationDays, toIsoDate } from "@hybrid-pm/shared";
 import Link from "next/link";
-import { useParams } from "next/navigation";
-import type { ReactNode } from "react";
+import { useParams, useSearchParams } from "next/navigation";
+import { type ReactNode, useCallback, useState } from "react";
 import { AskAbout } from "@/components/assistant/Assistant";
-import { Empty, Notice, PageHeader, PaidPlate } from "@/components/ui";
+import { Empty, Loading, Notice, PageHeader, PaidPlate } from "@/components/ui";
 import { EntityLink } from "@/components/ui/EntityLink";
 import { Board } from "@/components/views/Board";
 import { Burndown } from "@/components/views/Burndown";
+import { SprintMeetings } from "@/components/views/SprintMeetings";
 import { SprintLoad } from "@/components/views/SprintLoad";
 import { sprintLoad } from "@/lib/assistant";
 import { amount, days, ITEM_TYPES, longDate, points, shortDate } from "@/lib/format";
+import { useResource } from "@/lib/hooks";
 import { decodeSegment } from "@/lib/paths";
+import { useSession } from "@/lib/session";
 import { useWorkspace } from "@/lib/workspace";
 
 export default function SprintPage() {
   const code = decodeSegment(useParams<{ sprintId: string }>().sprintId);
   const { workspace } = useWorkspace();
   const { project, sprints, tasks, milestones, releaseTrains, scheduleWarnings } = workspace;
+  const { api } = useSession();
+  const [tab, setTab] = useState(useSearchParams().get("tab") === "meetings" ? "meetings" : "work");
+  const notes = useResource(useCallback(() => api.ceremonies(project.id, code), [api, project.id, code]));
   const sprint = sprints.find((s) => s.code === code);
   if (!sprint) {
     return (
@@ -37,6 +43,18 @@ export default function SprintPage() {
   return (
     <>
       <PageHeader title={sprint.name} intro={train?.customerValueObjective ?? undefined} actions={<AskAbout code={code} label="Ask AI" />} />
+      {notes.data?.planning.sprintGoal && <p className="mb-5 max-w-[75ch] break-words"><b>Sprint goal:</b> {notes.data.planning.sprintGoal}</p>}
+      <div role="group" aria-label="Part of the sprint" className="mb-6 flex flex-wrap gap-1">
+        {([["work", "Work"], ["meetings", "Meetings"]] as const).map(([key, label]) => (
+          <button key={key} type="button" aria-pressed={tab === key} onClick={() => setTab(key)} className="h-[34px] rounded-lg px-3 text-[13.5px] text-ink-soft hover:bg-hover aria-pressed:bg-hover aria-pressed:font-medium aria-pressed:text-ink">{label}</button>
+        ))}
+      </div>
+      {/* Hidden rather than removed, so notes that are not saved yet survive a look at the board. */}
+      <div hidden={tab !== "meetings"}>
+        {notes.error && <div className="mb-5"><Notice tone="signal" title="The meeting notes did not load">{notes.error}</Notice></div>}
+        {notes.data ? <SprintMeetings key={code} sprintCode={code} ceremonies={notes.data} reload={notes.reload} /> : !notes.error && <Loading label="Loading the meeting notes" />}
+      </div>
+      <div hidden={tab !== "work"}>
       {warnings.length === 0 ? (
         <Notice tone="clear" title="No schedule collision">
           {task || milestone ? "The sprint and its work end in time for what they support." : "The sprint supports no task or milestone, so it has no deadline to miss."}
@@ -97,6 +115,7 @@ export default function SprintPage() {
           </ul>
         )}
       </section>
+      </div>
     </>
   );
 }

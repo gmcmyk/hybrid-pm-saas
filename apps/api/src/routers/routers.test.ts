@@ -1,6 +1,6 @@
 import { db, eq, pool, sprints, systemModelRegistry, systemTemplates, users, workItems } from "@hybrid-pm/db";
 import {
-  type CurrentUser, fromLegacyPermissions, type DailyBriefing, type ImportResult, type ProjectSettings, type RawSheets, type ReleaseTrainPlan, type SysadminOverview, type Workspace,
+  ceremoniesOf, type CurrentUser, fromLegacyPermissions, type DailyBriefing, type ImportResult, type ProjectSettings, type RawSheets, type ReleaseTrainPlan, type SprintCeremonies, type SysadminOverview, type Workspace,
 } from "@hybrid-pm/shared";
 import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -296,6 +296,48 @@ describe("card fields", () => {
     await set("product_owner", "BUG-1", { fields: { severity: null, promised_on: null } });
     expect((await save("project_admin", {})).status).toBe(204);
     expect(await find("BUG-1")).toEqual(before);
+  });
+});
+
+describe("sprint meetings", () => {
+  const read = (role: string, code = "SPR-3") => call<SprintCeremonies>("GET", `/api/projects/${projectId}/sprints/${code}/ceremonies`, as(role).id);
+  const save = (role: string, update: object, code = "SPR-3") => call<{ error: string }>("PATCH", `/api/projects/${projectId}/sprints/${code}/ceremonies`, as(role).id, update);
+  const convert = (role: string, id: string) => call<{ code: string }>("POST", `/api/projects/${projectId}/sprints/SPR-3/ceremonies/actions/${id}/convert`, as(role).id, {});
+
+  it("lets planners write the notes, everyone read them, and nobody overwrite unseen changes", async () => {
+    expect((await read("developer")).body).toEqual(ceremoniesOf({}));
+    expect((await read("developer", "SPR-404")).status).toBe(404);
+    const planning = { meeting: "planning", revision: 0, notes: { sprintGoal: "Customers can sign in", checklist: [] } };
+    expect((await save("developer", planning)).status).toBe(403);
+    expect((await save("product_owner", planning)).status).toBe(204);
+    expect(await save("project_manager", planning)).toMatchObject({ status: 409, body: { error: "notes_changed" } });
+    expect((await save("product_owner", planning, "SPR-404")).status).toBe(404);
+    const { body } = await read("developer");
+    expect(body.planning).toEqual({ ...planning.notes, revision: 1 });
+    expect(body.retro).toEqual(ceremoniesOf({}).retro);
+  });
+
+  it("turns an action into a task once, outside the sprint", async () => {
+    const before = await workspace();
+    const ownerMemberId = as("developer").memberships[0]!.memberId;
+    const action = { id: "a1", title: "Automate the build", ownerMemberId };
+    const retro = (revision: number, ...actionItems: object[]) => ({ meeting: "retro", revision, notes: { wentWell: "", needsImprovement: "", actionItems, checklist: [] } });
+    expect((await save("product_owner", retro(0, { ...action, ownerMemberId: "00000000-0000-4000-8000-000000000000" }))).status).toBe(400);
+    expect((await save("product_owner", retro(0, action))).status).toBe(204);
+    expect((await convert("developer", "a1")).status).toBe(403);
+    expect((await convert("product_owner", "nope")).status).toBe(404);
+    const made = await convert("product_owner", "a1");
+    expect(made.status).toBe(201);
+    expect((await convert("product_owner", "a1")).status).toBe(409);
+    const after = await workspace();
+    expect(after.workItems).toHaveLength(before.workItems.length + 1);
+    expect(after.workItems.find((w) => w.code === made.body.code)).toMatchObject({
+      type: "task", title: action.title, assigneeMemberId: ownerMemberId, sprintCode: null, status: before.project.workflow.columns[0]!.key,
+    });
+    expect(after.sprints).toEqual(before.sprints);
+    expect((await save("product_owner", retro(1, { ...action, title: "Renamed" }))).status).toBe(204);
+    expect((await read("developer")).body.retro.actionItems).toEqual([{ ...action, title: "Renamed", convertedWorkItemCode: made.body.code }]);
+    await db.delete(workItems).where(eq(workItems.id, after.workItems.find((w) => w.code === made.body.code)!.id));
   });
 });
 

@@ -1,9 +1,10 @@
 /** Typed access to every API endpoint. Requests go through the /api/backend rewrite. */
 import type {
   AgentMessage, ApiError, ApprovedPatch, AssistantAnswer, ChecklistChange, CoachResponse, CurrentUser, CustomFieldsByType, DailyBriefing, DraftWorkbook,
-  ImportResult, ImportRowError, KanbanConfig, ModelRegistryEntry, MoveResult, ProjectAiConfig, ProjectAiConfigPatch, ProjectChange,
+  ImportResult, ImportRowError, KanbanConfig, MeetingUpdate, ModelRegistryEntry, MoveResult, ProjectAiConfig, ProjectAiConfigPatch, ProjectChange,
   ProjectDodPolicy,
   ProjectPermission, ProjectSettings, RawSheets, ReleaseTrainPlan, RoleTicketPermissions, ReleaseTrainProposal, RepairSuggestions,
+  RetroDraft, SprintCeremonies,
   ScheduleWarning, SysadminOverview, WorkflowConfig, Workspace,
 } from "@hybrid-pm/shared";
 
@@ -78,6 +79,8 @@ export function createApiClient(userId: string, onWarnings: (warnings: string[])
 
   const report = ({ warnings }: MoveResult) => onWarnings(warnings);
 
+  const ceremonies = (projectId: string, sprintCode: string) => `/projects/${projectId}/sprints/${encodeURIComponent(sprintCode)}/ceremonies`;
+
   return {
     me: () => get<CurrentUser>("/me"),
 
@@ -100,6 +103,14 @@ export function createApiClient(userId: string, onWarnings: (warnings: string[])
     /** Makes all the changes or none. */
     applyChanges: (projectId: string, changes: ProjectChange[]) => 
       write<MoveResult>("POST", `/projects/${projectId}/changes`, { changes }).then(report),
+
+    // Sprint meetings
+    ceremonies: (projectId: string, sprintCode: string) => get<SprintCeremonies>(ceremonies(projectId, sprintCode)),
+    saveMeeting: (projectId: string, sprintCode: string, update: MeetingUpdate) => write<void>("PATCH", ceremonies(projectId, sprintCode), update),
+    convertAction: (projectId: string, sprintCode: string, actionId: string) =>
+      write<{ code: string }>("POST", `${ceremonies(projectId, sprintCode)}/actions/${encodeURIComponent(actionId)}/convert`),
+    /** A paid AI call. */
+    draftRetro: (projectId: string, sprintCode: string) => write<RetroDraft>("POST", `${ceremonies(projectId, sprintCode)}/ai-draft`),
 
     // Project governance
     settings: (projectId: string) => get<ProjectSettings>(`/projects/${projectId}/settings`),

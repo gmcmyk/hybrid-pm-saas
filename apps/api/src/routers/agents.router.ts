@@ -10,10 +10,12 @@ import {
 } from "../agents/methodologyCoach.js";
 import { answerProjectQuestion, PageSchema } from "../agents/projectAssistant.js";
 import { applyReleaseTrainPlan, proposeReleaseTrainsAndSprints } from "../agents/releaseTrainPlanner.js";
+import { draftRetrospective } from "../agents/retrospective.js";
 import { parseInput, ServiceError } from "../errors.js";
 import { importRepairedSheets } from "../services/excelIngestion.js";
 import { requireProjectPermission } from "../services/projectGovernance.js";
 import { getWorkspace } from "../services/projectWorkspace.js";
+import { getCeremonies } from "../services/sprintCeremonies.js";
 
 const projectParams = z.object({ projectId: z.uuid() });
 const memberParams = z.object({ projectId: z.uuid(), memberId: z.uuid() });
@@ -82,6 +84,15 @@ export async function agentsRouter(
     const access = await requireProjectPermission({ actingUserId, projectId }, "project:view");
     const { conversationHistory, page } = parseInput(askBody, request.body);
     return answerProjectQuestion({ workspace: await getWorkspace(access), actingUserId, conversationHistory, page });
+  });
+
+  /** For people who can save the notes, as each call costs money. The draft itself is not saved. */
+  app.post("/api/projects/:projectId/sprints/:sprintCode/ceremonies/ai-draft", async (request) => {
+    const actingUserId = authenticate(request);
+    const { projectId, sprintCode } = parseInput(projectParams.extend({ sprintCode: z.string().min(1).max(100) }), request.params);
+    const access = await requireProjectPermission({ actingUserId, projectId }, "backlog:edit", "plan:edit");
+    const ceremonies = await getCeremonies(access, sprintCode);
+    return draftRetrospective({ workspace: await getWorkspace(access), sprintCode, ceremonies });
   });
 
   /** Members see their own briefing; Project Admins see anyone's. */

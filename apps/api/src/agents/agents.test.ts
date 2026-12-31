@@ -452,6 +452,33 @@ describe("changes the assistant proposes", () => {
   });
 });
 
+describe("retrospective draft", () => {
+  it("drafts from the sprint, refuses invented cards and saves nothing", async () => {
+    const { projectId } = await plannedProject();
+    const app = await buildApp({ allowDevAuth: true });
+    const url = `/api/projects/${projectId}/sprints/SPR-1/ceremonies`;
+    const draft = (user: string) => app.inject({ method: "POST", url: `${url}/ai-draft`, headers: { "x-user-id": user } });
+    const read = async () => (await app.inject({ url, headers: { "x-user-id": adminUserId } })).json();
+    const before = await read();
+    const answer = (code: string) => ({ went_well: [`${code} is under way`, "The goal was clear"], needs_improvement: [], action_items: [" Split large cards "] });
+
+    expect((await draft(devUserId)).statusCode).toBe(403);
+    expect(llm.calls).toHaveLength(0);
+    llm.answers.push(answer("US-99"), answer("US-1"));
+    const good = await draft(adminUserId);
+    expect(good.statusCode).toBe(200);
+    expect(good.json()).toEqual({ wentWell: "- US-1 is under way\n- The goal was clear", needsImprovement: "", actionItems: ["Split large cards"] });
+    expect(llm.calls[1]!.prompt).toContain("US-99 is not a card of this sprint");
+    expect(llm.calls[0]!.modelId).toBe("fast-model");
+    expect(llm.calls[0]!.prompt).not.toMatch(/Petra|Dana/);
+
+    llm.answers.push(answer("US-99"), answer("US-99"));
+    expect((await draft(adminUserId)).json().error).toBe("ai_unreliable_answer");
+    expect(await read()).toEqual(before);
+    await app.close();
+  });
+});
+
 describe("dailyTriage", () => {
   it("puts paid-milestone work first and flags a stalled blocker", async () => {
     const { projectId, devMemberId } = await plannedProject();

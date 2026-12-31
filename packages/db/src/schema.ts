@@ -1,4 +1,4 @@
-import type { CardFieldValues, DodItem, ProjectAiConfig, ProjectPermission, RoleTicketPermissions, WorkflowConfig } from "@hybrid-pm/shared";
+import type { CardFieldValues, DodItem, ProjectAiConfig, ProjectPermission, RoleTicketPermissions, SprintCeremonies, WorkflowConfig } from "@hybrid-pm/shared";
 import { sql } from "drizzle-orm";
 import {
   type AnyPgColumn,
@@ -260,6 +260,8 @@ export const sprints = pgTable(
     startDate: date("start_date").notNull(),
     endDate: date("end_date").notNull(),
     capacityPoints: numeric("capacity_points", { precision: 8, scale: 2, mode: "number" }),
+    /** Notes of its planning, review and retrospective. A meeting nobody saved is left out. */
+    ceremoniesJson: jsonb("ceremonies_json").$type<Partial<SprintCeremonies>>().notNull().default({}),
     ...timestamps(),
   },
   (t) => [

@@ -1,4 +1,7 @@
-import { ChecklistChangeSchema, CustomFieldsByTypeSchema, KanbanConfigSchema, type MoveResult, ProjectChangesSchema, ProjectDodPolicySchema, ProjectPermissionSchema } from "@hybrid-pm/shared";
+import {
+  ChecklistChangeSchema, CustomFieldsByTypeSchema, KanbanConfigSchema, MeetingUpdateSchema, type MoveResult, ProjectChangesSchema, ProjectDodPolicySchema,
+  ProjectPermissionSchema,
+} from "@hybrid-pm/shared";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { parseInput } from "../errors.js";
@@ -18,8 +21,10 @@ import {
   updateTicketPermissions,
 } from "../services/projectGovernance.js";
 import { getProjectSettings, getWorkspace, updateWorkItemStatus } from "../services/projectWorkspace.js";
+import { convertActionItem, getCeremonies, saveMeeting } from "../services/sprintCeremonies.js";
 
 const params = z.object({ projectId: z.uuid() });
+const sprintParams = z.object({ sprintCode: z.string().trim().min(1).max(100) });
 const memberBody = z.strictObject({
   email: z.string(),
   name: z.string().trim().min(1).max(200).optional(),
@@ -67,6 +72,22 @@ export async function workspaceRouter(
     const action = actionOf(request);
     const { changes } = parseInput(z.strictObject({ changes: ProjectChangesSchema }), request.body);
     return { warnings: await applyProjectChanges(action, changes) };
+  });
+
+  app.get("/api/projects/:projectId/sprints/:sprintCode/ceremonies", async (request) =>
+    getCeremonies(await requireProjectPermission(actionOf(request), "project:view"), parseInput(sprintParams, request.params).sprintCode),
+  );
+
+  app.patch("/api/projects/:projectId/sprints/:sprintCode/ceremonies", async (request, reply) => {
+    const access = await requireProjectPermission(actionOf(request), "backlog:edit", "plan:edit");
+    await saveMeeting(access, parseInput(sprintParams, request.params).sprintCode, parseInput(MeetingUpdateSchema, request.body));
+    return reply.status(204).send();
+  });
+
+  app.post("/api/projects/:projectId/sprints/:sprintCode/ceremonies/actions/:actionId/convert", async (request, reply) => {
+    const access = await requireProjectPermission(actionOf(request), "backlog:edit", "plan:edit");
+    const { sprintCode, actionId } = parseInput(sprintParams.extend({ actionId: z.string().min(1).max(64) }), request.params);
+    return reply.status(201).send({ code: await convertActionItem(access, sprintCode, actionId) });
   });
 
   app.put("/api/projects/:projectId/members", async (request) =>
