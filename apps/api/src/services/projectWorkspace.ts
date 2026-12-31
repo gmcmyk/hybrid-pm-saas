@@ -3,17 +3,15 @@ import {
 } from "@hybrid-pm/db";
 import {
   deriveDatesFromWaterfall,
+  moveAction,
   ProjectAiConfigSchema,
-  type ProjectPermission,
   type ProjectSettings,
   type Workspace,
 } from "@hybrid-pm/shared";
 import { ServiceError } from "../errors.js";
-import type { ProjectScope } from "./projectGovernance.js";
+import { type ProjectAccess, type ProjectScope, requireTicketActions } from "./projectGovernance.js";
 import { findImpact, loadProjectPlan } from "./projectPlan.js";
 import { describeCollisions } from "./projectSchedule.js";
-
-type Access = ProjectScope & { memberId: string; isProjectAdmin: boolean; permissions: ProjectPermission[] };
 
 async function loadProject({ organizationId, projectId }: ProjectScope) {
   const [row] = await db
@@ -38,8 +36,8 @@ const loadMembers = ({ organizationId, projectId }: ProjectScope) =>
     .orderBy(projectMembers.createdAt);
 
 /** Everything the planning views show. The caller supplies access from requireProjectPermission. */
-export async function getWorkspace(access: Access): Promise<Workspace> {
-  const { organizationId, projectId, memberId, isProjectAdmin, permissions } = access;
+export async function getWorkspace(access: ProjectAccess): Promise<Workspace> {
+  const { organizationId, projectId, memberId, isProjectAdmin, permissions, ticketPermissions } = access;
   const { project, organizationName } = await loadProject(access);
   const plan = await loadProjectPlan(access);
   const trains = await db
@@ -65,7 +63,7 @@ export async function getWorkspace(access: Access): Promise<Workspace> {
       id: project.id, code: project.code, name: project.name, description: project.description, organizationName,
       sprintCadenceDays: project.sprintCadenceDays, workflow: project.workflowConfigJson,
     },
-    me: { memberId, isProjectAdmin, permissions },
+    me: { memberId, isProjectAdmin, permissions, ticketPermissions },
     members: members.map(({ id, name, roleName, status }) => ({ id, name, roleName, status })),
     milestones: plan.milestones
       .map((m) => ({
@@ -112,13 +110,13 @@ export async function getWorkspace(access: Access): Promise<Workspace> {
   };
 }
 
-export async function getProjectSettings(access: Access): Promise<ProjectSettings> {
+export async function getProjectSettings(access: ProjectAccess): Promise<ProjectSettings> {
   if (!access.isProjectAdmin) throw new ServiceError(403, "forbidden", "Only an active Project Admin can do this");
   const { project } = await loadProject(access);
   const roles = await db
     .select({
       id: projectRoles.id, key: projectRoles.key, name: projectRoles.name, isProjectAdmin: projectRoles.isProjectAdmin,
-      permissions: projectRoles.permissions,
+      permissions: projectRoles.permissions, ticketPermissions: projectRoles.ticketPermissions,
     })
     .from(projectRoles)
     .where(and(eq(projectRoles.organizationId, access.organizationId), eq(projectRoles.projectId, access.projectId)));
@@ -137,28 +135,23 @@ export async function getProjectSettings(access: Access): Promise<ProjectSetting
 }
 
 /** Moves a work item to another column of the project's board. */
-export async function updateWorkItemStatus(scope: ProjectScope, workItemId: string, status: string): Promise<void> {
+export async function updateWorkItemStatus(access: ProjectAccess, workItemId: string, status: string): Promise<void> {
   await db.transaction(async (tx) => {
     // Shares the lock that column changes take, so a column cannot vanish while an item moves to it.
     const [project] = await tx
       .select()
       .from(projects)
-      .where(and(eq(projects.id, scope.projectId), eq(projects.organizationId, scope.organizationId)))
+      .where(and(eq(projects.id, access.projectId), eq(projects.organizationId, access.organizationId)))
       .for("share");
     if (!project?.workflowConfigJson.columns.some((c) => c.key === status)) {
       throw new ServiceError(400, "unknown_status", `This project has no "${status}" column`);
     }
-    const updated = await tx
-      .update(workItems)
-      .set({ status })
-      .where(
-        and(
-          eq(workItems.id, workItemId),
-          eq(workItems.organizationId, scope.organizationId),
-          eq(workItems.projectId, scope.projectId),
-        ),
-      )
-      .returning({ id: workItems.id });
-    if (updated.length === 0) throw new ServiceError(404, "work_item_not_found", "Work item not found in this project");
+    const thisItem = and(
+      eq(workItems.id, workItemId), eq(workItems.organizationId, access.organizationId), eq(workItems.projectId, access.projectId),
+    );
+    const [item] = await tx.select({ type: workItems.type }).from(workItems).where(thisItem).for("update");
+    if (!item) throw new ServiceError(404, "work_item_not_found", "Work item not found in this project");
+    requireTicketActions(access, item.type, moveAction(status, project.workflowConfigJson.columns));
+    await tx.update(workItems).set({ status }).where(thisItem);
   });
 }

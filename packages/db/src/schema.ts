@@ -1,4 +1,5 @@
-import type { ProjectAiConfig, ProjectPermission, WorkflowConfig } from "@hybrid-pm/shared";
+import type { ProjectAiConfig, ProjectPermission,
+  RoleTicketPermissions, WorkflowConfig } from "@hybrid-pm/shared";
 import { sql } from "drizzle-orm";
 import {
   type AnyPgColumn,
@@ -148,6 +149,7 @@ export const projectRoles = pgTable(
     key: text("key").notNull(),
     name: text("name").notNull(),
     permissions: jsonb("permissions").$type<ProjectPermission[]>().notNull().default([]),
+    ticketPermissions: jsonb("ticket_permissions").$type<RoleTicketPermissions>().notNull().default({}),
     /** Members with this role administer the project. */
     isProjectAdmin: boolean("is_project_admin").notNull().default(false),
     ...timestamps(),

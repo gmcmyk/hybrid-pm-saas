@@ -59,7 +59,7 @@ beforeAll(async () => {
       configJson: { roles: [
         { key: "project_admin", name: "Admin", permissions: ["project:configure"], isProjectAdmin: true },
         { key: "planner", name: "Planner", permissions: ["plan:edit"] },
-        { key: "developer", name: "Developer", permissions: ["work_items:edit"] },
+        { key: "developer", name: "Developer", permissions: ["project:view"], ticketPermissions: { task: ["change_status"] } },
       ] },
     },
     { type: "kanban", key: "default", name: "Kanban", isDefault: true, configJson: { columns: [{ key: "todo", name: "To Do" }, { key: "done", name: "Done" }] } },

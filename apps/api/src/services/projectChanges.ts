@@ -15,7 +15,8 @@ export async function applyProjectChanges(
 ): Promise<void> {
   const scope = await requireProjectPermission(action, "project:view");
   for (const change of changes) {
-    for (const anyOf of permissionsFor(change)) await requireProjectPermission(action, ...anyOf);
+    const anyOf = permissionsFor(change);
+    if (anyOf) await requireProjectPermission(action, ...anyOf);
   }
   try {
     await db.transaction(async (tx) => {

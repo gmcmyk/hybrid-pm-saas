@@ -5,6 +5,7 @@ import { AskAbout } from "@/components/assistant/Assistant";
 import { Empty, Notice, SectionTitle, TypeMark } from "@/components/ui";
 import { EntityLink, LinkedText, PaidImpact } from "@/components/ui/EntityLink";
 import { EditCardButton } from "@/components/views/CardEditor";
+import { canMoveCard, StatusOptions } from "@/components/views/StatusSelect";
 import { entitiesOf, parentChain, splitDescription } from "@/lib/entities";
 import { longDate, points } from "@/lib/format";
 import { useAction } from "@/lib/hooks";
@@ -16,7 +17,7 @@ import { useWorkspace } from "@/lib/workspace";
 export default function IssuePage() {
   const id = decodeSegment(useParams<{ issueId: string }>().issueId);
   const { api } = useSession();
-  const { workspace, can, reload } = useWorkspace();
+  const { workspace, reload } = useWorkspace();
   const { busy, error, run } = useAction();
   const { workItems, members, links, project } = workspace;
   const item = workItems.find((w) => w.code === id || w.id === id);
@@ -28,12 +29,12 @@ export default function IssuePage() {
     [...new Set(links.filter((l) => l.relationType === "blocks" && l[from] === item.code).map((l) => l[to]))];
   const children = workItems.filter((w) => w.parentCode === item.code).map((w) => w.code);
   const facts: [string, ReactNode][] = [
-    ["Status", can("work_items:edit") ? (
+    ["Status", canMoveCard(workspace, item.type) ? (
       <select aria-label="Status" value={item.status} disabled={busy} className="-ml-1 rounded-md bg-transparent hover:bg-hover" onChange={(e) => run(async () => {
         await api.moveWorkItem(project.id, item.id, e.target.value);
         await reload();
       })}>
-        {project.workflow.columns.map((c) => <option key={c.key} value={c.key}>{c.name}</option>)}
+        <StatusOptions type={item.type} current={item.status} />
       </select>
     ) : project.workflow.columns.find((c) => c.key === item.status)?.name ?? item.status],
     ["Assigned to", members.find((m) => m.id === item.assigneeMemberId)?.name ?? "Nobody"],

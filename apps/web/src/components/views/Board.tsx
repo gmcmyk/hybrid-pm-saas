@@ -9,20 +9,20 @@ import { useAction } from "@/lib/hooks";
 import { useSession } from "@/lib/session";
 import { useWorkspace } from "@/lib/workspace";
 import { EditCardButton } from "./CardEditor";
+import { canMoveCard, StatusOptions } from "./StatusSelect";
 
 type WorkItem = Workspace["workItems"][number];
 
 /** The Kanban board. `sprintCode` limits it to one sprint. */
 export function Board({ title, sprintCode, startWith = "everyone" }: { title: string; sprintCode?: string; startWith?: "mine" | "everyone" }) {
   const { api } = useSession();
-  const { workspace, reload, can } = useWorkspace();
+  const { workspace, reload } = useWorkspace();
   const { project, me, workItems, members } = workspace;
   const [scope, setScope] = useState(startWith);
   /** Moves shown before the server has confirmed them. */
   const [pending, setPending] = useState<Record<string, string>>({});
   const [over, setOver] = useState<string | null>(null);
   const { error, run } = useAction();
-  const canMove = can("work_items:edit");
 
   const names = useMemo(() => new Map(members.map((m) => [m.id, m.name])), [members]);
   const cards = workItems
@@ -63,13 +63,13 @@ export function Board({ title, sprintCode, startWith = "everyone" }: { title: st
               <section
                 key={column.key}
                 aria-label={column.name}
-                onDragOver={(e) => { if (canMove) { e.preventDefault(); setOver(column.key); } }}
+                onDragOver={(e) => { e.preventDefault(); setOver(column.key); }}
                 onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(null); }}
                 onDrop={(e) => {
                   e.preventDefault();
                   setOver(null);
                   const id = e.dataTransfer.getData("text/plain");
-                  if (canMove && cards.some((c) => c.id === id)) move(id, column.key);
+                  if (cards.some((c) => c.id === id)) move(id, column.key);
                 }}
                 className={`min-h-40 rounded-xl p-2 ${over === column.key ? "bg-hover" : "bg-paper"}`}
               >
@@ -80,7 +80,7 @@ export function Board({ title, sprintCode, startWith = "everyone" }: { title: st
                 <h3 className="mb-2 flex justify-between px-1.5 text-[14px] font-semibold">{column.name} <span className="font-normal text-ink-soft">{items.length}</span></h3>
                 <div className="space-y-2">
                   {items.map((item) => (
-                    <Card key={item.id} item={item} assignee={names.get(item.assigneeMemberId ?? "")} canMove={canMove} onMove={(status) => move(item.id, status)} />
+                    <Card key={item.id} item={item} assignee={names.get(item.assigneeMemberId ?? "")} canMove={canMoveCard(workspace, item.type)} onMove={(status) => move(item.id, status)} />
                   ))}
                 </div>
               </section>
@@ -96,7 +96,6 @@ export function Board({ title, sprintCode, startWith = "everyone" }: { title: st
 function Card({ item, assignee, canMove, onMove }: {
   item: WorkItem; assignee: string | undefined; canMove: boolean; onMove: (status: string) => void;
 }) {
-  const { workspace } = useWorkspace();
   const facts = [item.storyPoints !== null && `${item.storyPoints} pt`, item.derivedDueDate && `due ${shortDate(item.derivedDueDate)}`, assignee ?? "nobody assigned"];
   return (
     <article
@@ -109,7 +108,7 @@ function Card({ item, assignee, canMove, onMove }: {
       <div className="mt-1.5 flex flex-wrap items-center gap-x-1 gap-y-1.5">
           {canMove && (
             <select aria-label={`Move ${item.code}`} value={item.status} onChange={(e) => onMove(e.target.value)} className="-ml-1 h-7 min-w-0 rounded-md bg-transparent text-[13px] text-ink-soft hover:bg-hover">
-              {workspace.project.workflow.columns.map((c) => <option key={c.key} value={c.key}>{c.name}</option>)}
+              <StatusOptions type={item.type} current={item.status} />
             </select>
           )}
         <span className="ml-auto flex"><EditCardButton card={item} /><AskAbout code={item.code} /></span>

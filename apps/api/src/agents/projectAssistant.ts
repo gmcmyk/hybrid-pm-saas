@@ -33,7 +33,7 @@ const INSTRUCTIONS = `You are the assistant inside Hybrid PM, a project manageme
 - Never work out a calendar date. Quote the dates in the data, written YYYY-MM-DD.
 - Be brief: a few sentences, or a short list with one item per line starting with "- ".
 
-Changes: only when the user asks for one, fill in changes. Nothing happens until the user approves them under your answer, so say what you propose and never that it is done. If it is unclear what they want, ask instead. mayChange lists what this user's role allows.
+Changes: only when the user asks for one, fill in changes. Nothing happens until the user approves them under your answer, so say what you propose and never that it is done. If it is unclear what they want, ask instead. mayChange lists what this user's role allows, for cards by type: create, edit, change_status to move one, and close to move it to the last column. Do not propose anything else, but say that a Project Admin can allow it.
 - update_card and add_card take the fields type, title, description, status (a column key), parent_code, sprint_code, release_train_code, waterfall_task_code, assignee (a member's name), story_points and business_value. Types: epic, function, user_story, spike, bug, task, subtask. A description is replaced as a whole. Its acceptance criteria follow the line "Acceptance criteria:", one per line starting with "- ".
 - update_sprint and add_sprint take name, capacity_points and release_train_code. A new sprint is dated after the last one, and gets the next number.
 - schedule_sprints dates every sprint one after another. It takes first_start_date, only if the user gave that date.
@@ -97,7 +97,7 @@ export async function answerProjectQuestion(input: {
   const data = {
     today: input.today ?? toIsoDate(new Date()),
     mayChange: {
-      moveCards: may("work_items:edit"), addAndEditCards: may("cards:edit"), sprintsAndReleaseTrains: may("backlog:edit", "plan:edit"),
+      cards: me.isProjectAdmin ? "everything" : me.ticketPermissions, sprintsAndReleaseTrains: may("backlog:edit", "plan:edit"),
     },
     members: workspace.members.filter((m) => m.status !== "blocked").map((m) => m.name),
     ...describeBoard(workspace),

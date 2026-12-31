@@ -1,10 +1,10 @@
 import {
   and, db, eq, milestones, projectMembers, projects, releaseTrains, sprints, type Transaction, waterfallTasks, workItems,
 } from "@hybrid-pm/db";
-import { detectDependencyCycles, type NewWorkItem, type WorkItemChanges, type WorkItemType } from "@hybrid-pm/shared";
+import { detectDependencyCycles, moveAction, type NewWorkItem, type WorkItemChanges, type WorkItemType } from "@hybrid-pm/shared";
 import { ServiceError } from "../errors.js";
 import { loadAssignableMembers } from "./excelIngestion.js";
-import type { ProjectScope } from "./projectGovernance.js";
+import { type ProjectAccess, type ProjectScope, requireTicketActions } from "./projectGovernance.js";
 import { recalculateProjectSchedule } from "./projectSchedule.js";
 
 /** The same prefixes the planning coach uses. */
@@ -54,6 +54,7 @@ async function loadLookup(tx: Transaction, scope: ProjectScope) {
   };
   return {
     columns: project.workflowConfigJson.columns.map((c) => c.key),
+    move: (status: string) => moveAction(status, project.workflowConfigJson.columns),
     items: itemRows,
     /** Milestones, waterfall tasks and work items share one set of codes. */
     usedCodes: new Set([...milestoneRows, ...taskRows, ...itemRows].map((r) => r.externalCode)),
@@ -106,11 +107,13 @@ function nextCode(type: WorkItemType, used: ReadonlySet<string>): string {
   return `${PREFIXES[type]}-${highest + 1}`;
 }
 
-/** Adds all the items or none, and returns their new codes in order. Callers must authorize the user first. */
-export function createWorkItems(scope: ProjectScope, items: (NewWorkItem & Assignee)[], on: Runner = db): Promise<string[]> {
+/** Adds all the items or none, and returns their new codes in order. The role must be allowed to create each type. */
+export function createWorkItems(scope: ProjectAccess, items: (NewWorkItem & Assignee)[], on: Runner = db): Promise<string[]> {
   return editing(on, scope, async (tx, lookup) => {
     const { organizationId, projectId } = scope;
     const rows = items.map((item) => {
+      const closes = item.status !== undefined && lookup.move(item.status) === "close";
+      requireTicketActions(scope, item.type, "create", ...(closes ? (["close"] as const) : []));
       const externalCode = nextCode(item.type, lookup.usedCodes);
       lookup.usedCodes.add(externalCode);
       return { status: lookup.columns[0], ...toColumns(item, lookup), organizationId, projectId, externalCode, type: item.type, title: item.title };
@@ -120,10 +123,15 @@ export function createWorkItems(scope: ProjectScope, items: (NewWorkItem & Assig
   });
 }
 
-/** Changes one item. Callers must authorize the user first. */
-export function updateWorkItem(scope: ProjectScope, itemCode: string, changes: WorkItemChanges & Assignee, on: Runner = db): Promise<void> {
+/** Changes one item, if the role may do so for its type. */
+export function updateWorkItem(scope: ProjectAccess, itemCode: string, changes: WorkItemChanges & Assignee, on: Runner = db): Promise<void> {
   return editing(on, scope, async (tx, lookup) => {
     const item = lookup.item(itemCode);
+    const { status, ...content } = changes;
+    if (status !== undefined) requireTicketActions(scope, item.type, lookup.move(status));
+    if (status === undefined || Object.keys(content).length > 0) requireTicketActions(scope, item.type, "edit");
+    // Otherwise a role could make an epic out of a task.
+    if (changes.type !== undefined && changes.type !== item.type) requireTicketActions(scope, changes.type, "create");
     const { releaseTrainId, ...rest } = toColumns(changes, lookup);
     const setsTrain = changes.release_train_code !== undefined || (releaseTrainId && !item.releaseTrainId);
     const columns = { ...rest, ...(setsTrain && { releaseTrainId: releaseTrainId ?? null }) };

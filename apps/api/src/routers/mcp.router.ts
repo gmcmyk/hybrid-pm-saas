@@ -74,18 +74,15 @@ const TOOLS: Record<string, Tool> = {
     "Add work items to a project's board. All are added or none. Returns the new codes. To nest items, add the parent first.",
     z.strictObject({ project, items: z.array(NewWorkItemSchema).min(1).max(100) }), false, async (userId, args) => {
       const { projectId } = await findProject(userId, args.project);
-      const scope = await requireProjectPermission({ actingUserId: userId, projectId }, "cards:edit");
+      const scope = await requireProjectPermission({ actingUserId: userId, projectId }, "project:view");
       return { added: await createWorkItems(scope, args.items) };
     },
   ),
   update_work_item: tool(
     "Change a work item, or move it to another column by giving its status. Only the given fields change; null clears one.",
     z.strictObject({ project, code: z.string().trim().min(1), changes: WorkItemChangesSchema }), false, async (userId, args) => {
-      const action = { actingUserId: userId, projectId: (await findProject(userId, args.project)).projectId };
-      const { status, ...content } = args.changes;
-      // Moving a card and rewriting it are separate permissions.
-      let scope = status === undefined ? null : await requireProjectPermission(action, "work_items:edit");
-      if (!scope || Object.keys(content).length > 0) scope = await requireProjectPermission(action, "cards:edit");
+      const { projectId } = await findProject(userId, args.project);
+      const scope = await requireProjectPermission({ actingUserId: userId, projectId }, "project:view");
       await updateWorkItem(scope, args.code, args.changes);
       return { updated: args.code };
     },

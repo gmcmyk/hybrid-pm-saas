@@ -43,11 +43,23 @@ export const ProjectPermissionSchema = z.enum([
   "members:manage",
   "plan:edit",
   "backlog:edit",
-  "cards:edit",
-  "work_items:edit",
   "project:view",
 ]);
 export type ProjectPermission = z.infer<typeof ProjectPermissionSchema>;
+
+export const WorkItemTypeSchema = z.enum([
+  "epic",
+  "function",
+  "user_story",
+  "spike",
+  "bug",
+  "task",
+  "subtask",
+]);
+export type WorkItemType = z.infer<typeof WorkItemTypeSchema>;
+
+export const TicketActionSchema = z.enum(["create", "edit", "change_status", "verify_dod", "close"]);
+export type TicketAction = z.infer<typeof TicketActionSchema>;
 
 const hasUniqueKeys = (items: { key: string }[]) => new Set(items.map((i) => i.key)).size === items.length;
 
@@ -68,6 +80,10 @@ export type MethodologyConfig = z.infer<typeof MethodologyConfigSchema>;
 export const WorkflowConfigSchema = KanbanConfigSchema.extend({ methodology: MethodologyConfigSchema });
 export type WorkflowConfig = z.infer<typeof WorkflowConfigSchema>;
 
+/** One role's row of the grid. A type that is left out allows nothing. */
+export const RoleTicketPermissionsSchema = z.partialRecord(WorkItemTypeSchema, z.array(TicketActionSchema));
+export type RoleTicketPermissions = z.infer<typeof RoleTicketPermissionsSchema>;
+
 export const RolesTemplateConfigSchema = z.object({
   roles: z
     .array(
@@ -75,6 +91,7 @@ export const RolesTemplateConfigSchema = z.object({
         key: z.string().trim().min(1),
         name: z.string().trim().min(1),
         permissions: z.array(ProjectPermissionSchema),
+        ticketPermissions: RoleTicketPermissionsSchema.default({}),
         isProjectAdmin: z.boolean().default(false),
       }),
     )
@@ -197,16 +214,6 @@ export const ExcelSprintRowSchema = z
   });
 export type ExcelSprintRow = z.infer<typeof ExcelSprintRowSchema>;
 
-export const WorkItemTypeSchema = z.enum([
-  "epic",
-  "function",
-  "user_story",
-  "spike",
-  "bug",
-  "task",
-  "subtask",
-]);
-export type WorkItemType = z.infer<typeof WorkItemTypeSchema>;
 
 export const ExcelWorkItemRowSchema = z.object({
   work_item_code: requiredText,

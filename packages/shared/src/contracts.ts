@@ -7,6 +7,7 @@ import type {
   ModelTier,
   ProjectAiConfig,
   ProjectPermission,
+  RoleTicketPermissions,
   WorkflowConfig,
   WorkItemType,
 } from "./schemas.js";
@@ -329,7 +330,7 @@ export interface Workspace {
     sprintCadenceDays: number;
     workflow: WorkflowConfig;
   };
-  me: { memberId: string; isProjectAdmin: boolean; permissions: ProjectPermission[] };
+  me: { memberId: string; isProjectAdmin: boolean; permissions: ProjectPermission[]; ticketPermissions: RoleTicketPermissions };
   members: { id: string; name: string; roleName: string; status: "invited" | "active" | "blocked" }[];
   milestones: {
     code: string;
@@ -393,7 +394,7 @@ export interface Workspace {
 }
 
 export interface ProjectSettings {
-  roles: { id: string; key: string; name: string; isProjectAdmin: boolean; permissions: ProjectPermission[] }[];
+  roles: { id: string; key: string; name: string; isProjectAdmin: boolean; permissions: ProjectPermission[]; ticketPermissions: RoleTicketPermissions }[];
   members: { id: string; name: string; email: string; roleId: string; status: "invited" | "active" | "blocked" }[];
   workflow: WorkflowConfig;
   sprintCadenceDays: number;

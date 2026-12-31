@@ -8,10 +8,12 @@ import {
   blockProjectMember,
   inviteOrUpdateProjectMember,
   requireProjectPermission,
+  TicketPermissionsUpdateSchema,
   updateProjectDescription,
   updateProjectKanbanConfig,
   updateProjectRolePermissions,
   updateProjectSprintCadence,
+  updateTicketPermissions,
 } from "../services/projectGovernance.js";
 import { getProjectSettings, getWorkspace, updateWorkItemStatus } from "../services/projectWorkspace.js";
 
@@ -44,7 +46,7 @@ export async function workspaceRouter(
   );
 
   app.patch("/api/projects/:projectId/work-items/:workItemId", async (request, reply) => {
-    const scope = await requireProjectPermission(actionOf(request), "work_items:edit");
+    const scope = await requireProjectPermission(actionOf(request), "project:view");
     const { workItemId } = parseInput(z.object({ workItemId: z.uuid() }), request.params);
     const { status } = parseInput(z.strictObject({ status: z.string() }), request.body);
     await updateWorkItemStatus(scope, workItemId, status);
@@ -72,6 +74,12 @@ export async function workspaceRouter(
     const { projectRoleId } = parseInput(z.object({ projectRoleId: z.uuid() }), request.params);
     const { permissions } = parseInput(z.strictObject({ permissions: z.array(ProjectPermissionSchema) }), request.body);
     return updateProjectRolePermissions({ ...actionOf(request), projectRoleId, permissions });
+  });
+
+  app.patch("/api/projects/:projectId/governance/ticket-permissions", async (request, reply) => {
+    const { roles } = parseInput(z.strictObject({ roles: TicketPermissionsUpdateSchema }), request.body);
+    await updateTicketPermissions({ ...actionOf(request), roles });
+    return reply.status(204).send();
   });
 
   app.patch("/api/projects/:projectId/kanban", async (request) =>

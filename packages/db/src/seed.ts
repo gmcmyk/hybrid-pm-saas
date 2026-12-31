@@ -3,6 +3,7 @@
  * Admin has made to templates, models or accounts are never overwritten.
  */
 import {
+  DEFAULT_TICKET_PERMISSIONS,
   type KanbanConfig,
   type MethodologyConfig,
   type ProjectAiConfig,
@@ -11,6 +12,7 @@ import {
   RolesTemplateConfigSchema,
 } from "@hybrid-pm/shared";
 import { and, db, eq, pool, sql, systemModelRegistry, systemTemplates, type Transaction, users } from "./index.js";
+import { moveToTicketPermissions } from "./ticketPermissionUpgrade.js";
 
 const models: (typeof systemModelRegistry.$inferInsert)[] = [
   { tierKey: "fast_tier", provider: "anthropic", modelId: "claude-haiku-5-5", maxTokens: 8_192, isDefault: true },
@@ -18,26 +20,17 @@ const models: (typeof systemModelRegistry.$inferInsert)[] = [
   { tierKey: "frontier_tier", provider: "anthropic", modelId: "claude-opus-5-6", maxTokens: 32_768, isDefault: true },
 ];
 
+const role = (key: string, name: string, permissions: RolesTemplateConfig["roles"][number]["permissions"], isProjectAdmin = false) =>
+  ({ key, name, permissions, ticketPermissions: DEFAULT_TICKET_PERMISSIONS[key] ?? {}, isProjectAdmin });
 const roles: RolesTemplateConfig["roles"] = [
-  {
-    key: "project_admin",
-    name: "Project Admin",
-    permissions: ["project:configure", "members:manage", "plan:edit", "backlog:edit", "cards:edit", "work_items:edit", "project:view"],
-    isProjectAdmin: true,
-  },
-  {
-    key: "project_manager",
-    name: "Project Manager",
-    permissions: ["plan:edit", "backlog:edit", "cards:edit", "work_items:edit", "project:view"],
-    isProjectAdmin: false,
-  },
-  {
-    key: "product_owner",
-    name: "Product Owner",
-    permissions: ["backlog:edit", "cards:edit", "work_items:edit", "project:view"],
-    isProjectAdmin: false,
-  },
-  { key: "developer", name: "Developer", permissions: ["work_items:edit", "project:view"], isProjectAdmin: false },
+  role("project_admin", "Project Admin", ["project:configure", "members:manage", "plan:edit", "backlog:edit", "project:view"], true),
+  role("project_manager", "Project Manager", ["plan:edit", "backlog:edit", "project:view"]),
+  role("product_owner", "Product Owner", ["backlog:edit", "project:view"]),
+  role("scrum_master", "Scrum Master", ["backlog:edit", "project:view"]),
+  role("developer", "Developer", ["project:view"]),
+  role("qa_engineer", "Tester / QA Engineer", ["project:view"]),
+  role("tech_lead", "Tech Lead / Architect", ["project:view"]),
+  role("stakeholder", "Stakeholder", ["project:view"]),
 ];
 
 const kanban: KanbanConfig = {
@@ -153,25 +146,9 @@ async function upgradeOlderTemplates(tx: Transaction): Promise<void> {
     .where(eq(systemTemplates.id, row.id));
 }
 
-/**
- * Editing cards used to come with planning rights. Everyone who could do it keeps it. Runs once: when
- * a roles template already knows the permission, later choices of a Project Admin are left alone.
- */
-async function addCardPermission(tx: Transaction): Promise<void> {
-  const { rows } = await tx.execute(sql`select 1 from system_templates where type = 'roles' and config_json::text like '%cards:edit%'`);
-  if (rows.length > 0) return;
-  const extended = (list: ReturnType<typeof sql>) => sql`case when ${list} ?| array['backlog:edit', 'plan:edit'] and not ${list} ? 'cards:edit' then ${list} || '["cards:edit"]'::jsonb else ${list} end`;
-  await tx.execute(sql`update project_roles set permissions = ${extended(sql`permissions`)}`);
-  await tx.execute(sql`
-    update system_templates set config_json = jsonb_set(config_json, '{roles}', (
-      select jsonb_agg(jsonb_set(r, '{permissions}', ${extended(sql`(r->'permissions')`)}) order by n)
-      from jsonb_array_elements(config_json->'roles') with ordinality as t(r, n)
-    )) where type = 'roles' and jsonb_array_length(config_json->'roles') > 0`);
-}
-
 try {
   await db.transaction(upgradeOlderTemplates);
-  await db.transaction(addCardPermission);
+  await db.transaction((tx) => moveToTicketPermissions(tx, roles));
   const inserted = await db.transaction(async (tx) => ({
     models: (await tx.insert(systemModelRegistry).values(models).onConflictDoNothing().returning()).length,
     templates: (await tx.insert(systemTemplates).values(templates).onConflictDoNothing().returning()).length,

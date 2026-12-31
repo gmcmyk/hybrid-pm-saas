@@ -1,6 +1,6 @@
 import { db, eq, pool, sprints, systemModelRegistry, systemTemplates, users, workItems } from "@hybrid-pm/db";
-import type {
-  CurrentUser, DailyBriefing, ImportResult, ProjectSettings, RawSheets, ReleaseTrainPlan, SysadminOverview, Workspace,
+import {
+  type CurrentUser, fromLegacyPermissions, type DailyBriefing, type ImportResult, type ProjectSettings, type RawSheets, type ReleaseTrainPlan, type SysadminOverview, type Workspace,
 } from "@hybrid-pm/shared";
 import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -37,14 +37,16 @@ beforeAll(async () => {
   sysadminId = sys!.id;
   const tiers = ["fast_tier", "reasoning_tier", "frontier_tier"] as const;
   await db.insert(systemModelRegistry).values(tiers.map((tierKey) => ({ tierKey, provider: "anthropic", modelId: `m-${tierKey}`, isDefault: true })));
-  const role = (key: string, permissions: string[], isProjectAdmin = false) => ({ key, name: key, permissions, isProjectAdmin });
+  // Roles as they were before the grid: everyone moves and closes, planners also write.
+  const grid = (key: string) => fromLegacyPermissions({ canMove: true, canEdit: key !== "developer" });
+  const role = (key: string, permissions: string[], isProjectAdmin = false) => ({ key, name: key, permissions, isProjectAdmin, ticketPermissions: grid(key) });
   const routing = { ingestion_validation: "fast_tier", project_architect: "frontier_tier", planning_auditor: "reasoning_tier", daily_assistant: "fast_tier" };
   await db.insert(systemTemplates).values([
     { type: "roles", key: "default", name: "Roles", isDefault: true, configJson: { roles: [
       role("project_admin", ["project:configure", "plan:edit", "project:view"], true),
-      role("project_manager", ["plan:edit", "backlog:edit", "cards:edit", "work_items:edit", "project:view"]),
-      role("product_owner", ["backlog:edit", "cards:edit", "work_items:edit", "project:view"]),
-      role("developer", ["work_items:edit", "project:view"]),
+      role("project_manager", ["plan:edit", "backlog:edit", "project:view"]),
+      role("product_owner", ["backlog:edit", "project:view"]),
+      role("developer", ["project:view"]),
     ] } },
     { type: "kanban", key: "default", name: "Kanban", isDefault: true, configJson: { columns: [{ key: "todo", name: "To Do" }] } },
     { type: "methodology", key: "default", name: "Hybrid", isDefault: true, configJson: { approach: "hybrid", planningLayers: ["waterfall"] } },
@@ -148,10 +150,26 @@ describe("changing a project", () => {
     // A Project Admin can take the permission away from one role and give it to another.
     const { roles } = (await call<ProjectSettings>("GET", `/api/projects/${projectId}/settings`, as("project_admin").id)).body;
     const role = roles.find((x) => x.key === "developer")!;
-    const permit = (permissions: string[]) => call("PATCH", `/api/projects/${projectId}/roles/${role.id}`, as("project_admin").id, { permissions });
-    await permit([...role.permissions, "cards:edit"]);
-    expect((await change("developer", { ...edit, changes: { title: card.title, release_train_code: card.releaseTrainCode } })).status).toBe(204);
-    await permit(role.permissions);
+    const permit = (ticketPermissions: object, by = "project_admin", projectRoleId = role.id) =>
+      call("PATCH", `/api/projects/${projectId}/governance/ticket-permissions`, as(by).id, { roles: [{ projectRoleId, ticketPermissions }] });
+    expect((await permit({}, "project_manager")).status).toBe(403);
+    expect((await permit({ user_story: ["fly"] })).status).toBe(400);
+    expect((await permit({}, "project_admin", roles.find((x) => x.isProjectAdmin)!.id)).status).toBe(404);
+    expect((await permit({ user_story: ["edit", "change_status"], task: ["create", "edit", "change_status"] })).status).toBe(204);
+    expect((await workspace("developer")).me.ticketPermissions.user_story).toEqual(["edit", "change_status"]);
+    const restore = { title: card.title, release_train_code: card.releaseTrainCode };
+    expect((await change("developer", { ...edit, changes: restore })).status).toBe(204);
+
+    // Closing, changing the type and creating are each checked, on every way in.
+    const last = before.project.workflow.columns.at(-1)!.key;
+    const close = await change("developer", { ...edit, changes: { status: last } });
+    expect(close).toMatchObject({ status: 403, body: { message: expect.stringContaining("cannot close stories") } });
+    expect((await call("PATCH", `/api/projects/${projectId}/work-items/${card.id}`, as("developer").id, { status: last })).status).toBe(403);
+    expect((await change("developer", { ...edit, changes: { type: "epic" } })).status).toBe(403);
+    expect((await change("developer", { action: "add_card", card: { type: "bug", title: "No" } })).status).toBe(403);
+    expect((await change("developer", { action: "add_card", card: { type: "task", title: "No", status: last } })).status).toBe(403);
+    expect((await find()).status).toBe(card.status);
+    await permit(role.ticketPermissions);
     expect((await find()).title).toBe(card.title);
   });
 
@@ -181,7 +199,7 @@ describe("settings", () => {
 
     const developer = body.roles.find((r) => r.key === "developer")!;
     const member = body.members.find((m) => m.name === "Ingrid Solberg")!;
-    expect((await call("PATCH", `${base}/roles/${developer.id}`, admin, { permissions: ["project:view", "work_items:edit"] })).status).toBe(200);
+    expect((await call("PATCH", `${base}/roles/${developer.id}`, admin, { permissions: ["project:view"] })).status).toBe(200);
     expect(await call("POST", `${base}/members/${member.id}/block`, admin, {})).toMatchObject({ status: 200, body: { status: "blocked" } });
     const update = { email: member.email, projectRoleId: member.roleId, status: "active" };
     expect(await call("PUT", `${base}/members`, admin, update)).toMatchObject({ status: 200, body: { id: member.id, status: "active" } });

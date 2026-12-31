@@ -80,17 +80,6 @@ export interface AssistantAnswer {
 
 type AnyOf = [ProjectPermission, ...ProjectPermission[]];
 
-/** What a role needs for a change: one permission from each group. */
-export function permissionsFor(change: ProjectChange): AnyOf[] {
-  switch (change.action) {
-    case "add_card": return [["cards:edit"]];
-    case "update_card": {
-      const { status, ...content } = change.changes;
-      // Moving a card is part of doing the work. Rewriting it is not.
-      const moves = status !== undefined;
-      const rewrites = !moves || Object.keys(content).length > 0;
-      return [...(moves ? [["work_items:edit"] satisfies AnyOf] : []), ...(rewrites ? [["cards:edit"] satisfies AnyOf] : [])];
-    }
-    default: return [["backlog:edit", "plan:edit"]];
-  }
-}
+/** The planning permission a change needs. Cards follow the ticket grid instead, checked against each card. */
+export const permissionsFor = (change: ProjectChange): AnyOf | null =>
+  change.action === "add_card" || change.action === "update_card" ? null : ["backlog:edit", "plan:edit"];

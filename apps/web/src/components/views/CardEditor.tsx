@@ -1,5 +1,5 @@
 "use client";
-import type { Workspace } from "@hybrid-pm/shared";
+import { canMutateTicket, type Workspace, type WorkItemType } from "@hybrid-pm/shared";
 import { Pencil } from "lucide-react";
 import { type FormEvent, type ReactNode, useId, useState } from "react";
 import { Button, Dialog, Field, Notice } from "@/components/ui";
@@ -8,14 +8,15 @@ import { ITEM_TYPES, longDate } from "@/lib/format";
 import { useAction } from "@/lib/hooks";
 import { useSession } from "@/lib/session";
 import { useWorkspace } from "@/lib/workspace";
+import { canMoveCard, StatusOptions } from "./StatusSelect";
 
 type Card = Workspace["workItems"][number];
 
 /** Opens the editor of one card, for people whose role may edit cards. */
 export function EditCardButton({ card, label }: { card: Card; label?: string }) {
-  const { can } = useWorkspace();
+  const { workspace: { me } } = useWorkspace();
   const [editing, setEditing] = useState(false);
-  if (!can("cards:edit")) return null;
+  if (!canMutateTicket(me, card.type, "edit")) return null;
   return (
     <>
       {label ? <Button icon={<Pencil aria-hidden className="size-4" />} onClick={() => setEditing(true)}>{label}</Button> : (
@@ -30,8 +31,8 @@ export function EditCardButton({ card, label }: { card: Card; label?: string }) 
 
 function CardEditor({ card, onClose }: { card: Card; onClose: () => void }) {
   const { api } = useSession();
-  const { workspace, reload, can } = useWorkspace();
-  const { project, members, sprints, releaseTrains, tasks, workItems } = workspace;
+  const { workspace, reload } = useWorkspace();
+  const { project, me, members, sprints, releaseTrains, tasks, workItems } = workspace;
   const { busy, error, run } = useAction();
   const formId = useId();
   // What the card was when the editor opened, so a refresh does not count as an edit.
@@ -65,8 +66,8 @@ function CardEditor({ card, onClose }: { card: Card; onClose: () => void }) {
           <textarea maxLength={20000} {...bind("description")} className="control field-sizing-content min-h-32" />
         </Field>
         {pair(<>
-          <Field label="Type"><select {...bind("type")}>{Object.entries(ITEM_TYPES).map(([key, name]) => <option key={key} value={key}>{name}</option>)}</select></Field>
-          <Field label="Column"><select {...bind("status")} disabled={busy || !can("work_items:edit")}>{project.workflow.columns.map((c) => <option key={c.key} value={c.key}>{c.name}</option>)}</select></Field>
+          <Field label="Type"><select {...bind("type")}>{Object.entries(ITEM_TYPES).map(([key, name]) => <option key={key} value={key} disabled={key !== card.type && !canMutateTicket(me, key as WorkItemType, "create")}>{name}</option>)}</select></Field>
+          <Field label="Column"><select {...bind("status")} disabled={busy || !canMoveCard(workspace, card.type)}><StatusOptions type={card.type} current={before.status} /></select></Field>
           <Field label="Assigned to">
             <select {...bind("assignee")}>
               <option value="">Nobody</option>

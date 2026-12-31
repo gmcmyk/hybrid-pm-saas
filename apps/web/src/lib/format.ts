@@ -1,4 +1,4 @@
-import type { AiCapability, ModelTier, ProjectPermission, WorkItemType } from "@hybrid-pm/shared";
+import type { AiCapability, ModelTier, ProjectPermission, TicketAction, WorkItemType } from "@hybrid-pm/shared";
 
 const dayMonth = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 const fullDate = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
@@ -37,10 +37,10 @@ export const CAPABILITIES: Record<AiCapability, { name: string; use: string }> =
 };
 export const PERMISSIONS: Record<ProjectPermission, string> = {
   "project:view": "View the project",
-  "work_items:edit": "Move cards",
-  "cards:edit": "Add and edit cards",
   "backlog:edit": "Plan sprints and release trains",
   "plan:edit": "Import and edit the plan",
   "members:manage": "Manage members",
   "project:configure": "Configure the project",
 };
+/** Verifying the Definition of Done is left out until there is one. */
+export const TICKET_ACTIONS: Partial<Record<TicketAction, string>> = { create: "Create", edit: "Edit", change_status: "Move", close: "Close" };

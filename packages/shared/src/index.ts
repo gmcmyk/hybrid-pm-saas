@@ -7,4 +7,5 @@ export * from "./engine/dates.js";
 export * from "./engine/dependencyGraph.js";
 export * from "./engine/planner.js";
 export * from "./engine/scheduler.js";
+export * from "./permissions.js";
 export * from "./schemas.js";

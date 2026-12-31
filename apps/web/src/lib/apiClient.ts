@@ -2,7 +2,7 @@
 import type {
   AgentMessage, ApiError, ApprovedPatch, AssistantAnswer, CoachResponse, CurrentUser, DailyBriefing, DraftWorkbook,
   ImportResult, ImportRowError, KanbanConfig, ModelRegistryEntry, ProjectAiConfig, ProjectAiConfigPatch, ProjectChange,
-  ProjectPermission, ProjectSettings, RawSheets, ReleaseTrainPlan, ReleaseTrainProposal, RepairSuggestions,
+  ProjectPermission, ProjectSettings, RawSheets, ReleaseTrainPlan, RoleTicketPermissions, ReleaseTrainProposal, RepairSuggestions,
   ScheduleWarning, SysadminOverview, WorkflowConfig, Workspace,
 } from "@hybrid-pm/shared";
 
@@ -101,6 +101,8 @@ export function createApiClient(userId: string) {
     blockMember: (projectId: string, memberId: string) => write<{ id: string }>("POST", `/projects/${projectId}/members/${memberId}/block`),
     saveRolePermissions: (projectId: string, roleId: string, permissions: ProjectPermission[]) =>
       write<{ id: string }>("PATCH", `/projects/${projectId}/roles/${roleId}`, { permissions }),
+    saveTicketPermissions: (projectId: string, roles: { projectRoleId: string; ticketPermissions: RoleTicketPermissions }[]) =>
+      write<void>("PATCH", `/projects/${projectId}/governance/ticket-permissions`, { roles }),
     saveKanban: (projectId: string, config: KanbanConfig) => write<WorkflowConfig>("PATCH", `/projects/${projectId}/kanban`, config),
     saveDescription: (projectId: string, description: string) =>
       write<{ description: string | null }>("PATCH", `/projects/${projectId}/description`, { description }),

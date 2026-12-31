@@ -13,6 +13,7 @@ import {
   workItems,
 } from "@hybrid-pm/db";
 import {
+  assertRoleCanMutateTicket,
   type KanbanConfig,
   KanbanConfigSchema,
   type ProjectAiConfig,
@@ -20,7 +21,12 @@ import {
   ProjectAiConfigPatchSchema,
   type ProjectPermission,
   ProjectPermissionSchema,
+  RoleTicketPermissionsSchema,
+  type TicketAccess,
+  type TicketAction,
+  TicketPermissionError,
   type WorkflowConfig,
+  type WorkItemType,
 } from "@hybrid-pm/shared";
 import { z } from "zod";
 import { ServiceError, parseInput } from "../errors.js";
@@ -35,6 +41,9 @@ interface AdminAction {
   projectId: string;
 }
 
+/** What an active member may see and do. */
+export type ProjectAccess = ProjectScope & TicketAccess & { memberId: string; permissions: ProjectPermission[] };
+
 type Member = typeof projectMembers.$inferSelect;
 
 /** The user's active membership, or a 403. Does not reveal whether the project exists. */
@@ -46,6 +55,7 @@ async function requireActiveMember(executor: Database | Transaction, { actingUse
       projectId: projectMembers.projectId,
       isProjectAdmin: projectRoles.isProjectAdmin,
       permissions: projectRoles.permissions,
+      ticketPermissions: projectRoles.ticketPermissions,
     })
     .from(projectMembers)
     .innerJoin(
@@ -67,12 +77,22 @@ async function requireActiveMember(executor: Database | Transaction, { actingUse
 export async function requireProjectPermission(
   action: AdminAction,
   ...anyOf: [ProjectPermission, ...ProjectPermission[]]
-): Promise<ProjectScope & { memberId: string; isProjectAdmin: boolean; permissions: ProjectPermission[] }> {
-  const { memberId, organizationId, projectId, isProjectAdmin, permissions } = await requireActiveMember(db, action);
-  if (!isProjectAdmin && !anyOf.some((permission) => permissions.includes(permission))) {
+): Promise<ProjectAccess> {
+  const access = await requireActiveMember(db, action);
+  if (!access.isProjectAdmin && !anyOf.some((permission) => access.permissions.includes(permission))) {
     throw new ServiceError(403, "forbidden", `This requires the ${anyOf.map((p) => `"${p}"`).join(" or ")} permission`);
   }
-  return { memberId, organizationId, projectId, isProjectAdmin, permissions };
+  return access;
+}
+
+/** The one check for everything that writes a ticket, whether a person, the assistant or Claude Code asks. */
+export function requireTicketActions(access: TicketAccess, type: WorkItemType, ...actions: TicketAction[]): void {
+  try {
+    assertRoleCanMutateTicket(access, type, ...actions);
+  } catch (error) {
+    if (error instanceof TicketPermissionError) throw new ServiceError(403, "forbidden", error.message);
+    throw error;
+  }
 }
 
 /**
@@ -224,6 +244,29 @@ export async function updateProjectRolePermissions(
       .returning();
     if (!role) throw new ServiceError(404, "role_not_found", "Role not found in this project");
     return role;
+  });
+}
+
+export const TicketPermissionsUpdateSchema = z.array(z.strictObject({ projectRoleId: z.uuid(), ticketPermissions: RoleTicketPermissionsSchema })).min(1).max(100);
+
+/** Replaces the ticket grid of the given roles, all or none. Project Admin roles always have every right. */
+export async function updateTicketPermissions(input: AdminAction & { roles: z.infer<typeof TicketPermissionsUpdateSchema> }): Promise<void> {
+  await asProjectAdmin(input, async (tx, scope) => {
+    for (const { projectRoleId, ticketPermissions } of input.roles) {
+      const updated = await tx
+        .update(projectRoles)
+        .set({ ticketPermissions })
+        .where(
+          and(
+            eq(projectRoles.id, projectRoleId),
+            eq(projectRoles.organizationId, scope.organizationId),
+            eq(projectRoles.projectId, scope.projectId),
+            eq(projectRoles.isProjectAdmin, false),
+          ),
+        )
+        .returning({ id: projectRoles.id });
+      if (updated.length === 0) throw new ServiceError(404, "role_not_found", "That role is not in this project, or is a Project Admin role");
+    }
   });
 }
 

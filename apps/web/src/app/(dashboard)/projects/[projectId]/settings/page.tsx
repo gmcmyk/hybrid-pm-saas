@@ -6,12 +6,13 @@ import { ArrowDown, ArrowUp, Trash2 } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { type FormEvent, useCallback, useState } from "react";
 import { Button, Field, Loading, Notice, PageHeader } from "@/components/ui";
+import { TicketPermissions } from "@/components/views/TicketPermissions";
 import { CAPABILITIES, PERMISSIONS, TIERS } from "@/lib/format";
 import { useAction, useResource } from "@/lib/hooks";
 import { useSession } from "@/lib/session";
 import { useWorkspace } from "@/lib/workspace";
 
-const TABS = [["team", "Team and roles"], ["workflow", "Workflow and board"], ["ai", "AI models"]] as const;
+const TABS = [["team", "Team and roles"], ["cards", "Card permissions"], ["workflow", "Workflow and board"], ["ai", "AI models"]] as const;
 
 export default function SettingsPage() {
   const { api } = useSession();
@@ -41,6 +42,7 @@ export default function SettingsPage() {
       </div>
       {saved && <div className="mb-6"><Notice tone="clear" title={saved} /></div>}
       {tab === "team" && <Team {...props} />}
+      {tab === "cards" && <TicketPermissions key={JSON.stringify(data.roles)} {...props} />}
       {tab === "workflow" && <Workflow {...props} />}
       {tab === "ai" && <AiModels {...props} />}
     </>
@@ -122,7 +124,7 @@ function Team({ settings, onSaved }: TabProps) {
       </div>
       <section>
         <h2 className="text-lg">What each role can do</h2>
-        <p className="mt-1 mb-3 text-ink-soft">Project Admins can always do everything. People edit cards themselves. AI prepares changes to sprints and release trains, and someone who may plan them approves each one.</p>
+        <p className="mt-1 mb-3 text-ink-soft">Project Admins can always do everything. Rights to cards are under Card permissions. AI prepares changes to sprints and release trains, and someone who may plan them approves each one.</p>
         <Permissions key={JSON.stringify(settings.roles)} roles={settings.roles} busy={busy} onSave={change} />
       </section>
     </div>

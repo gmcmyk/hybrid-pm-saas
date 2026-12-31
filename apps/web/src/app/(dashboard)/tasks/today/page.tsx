@@ -1,5 +1,5 @@
 "use client";
-import { type DailyBriefing, toIsoDate } from "@hybrid-pm/shared";
+import { canMutateTicket, type DailyBriefing, toIsoDate } from "@hybrid-pm/shared";
 import { useState } from "react";
 import { Button, Canvas, Loading, Notice, SectionTitle } from "@/components/ui";
 import { EntityLink, PILL } from "@/components/ui/EntityLink";
@@ -63,14 +63,14 @@ export default function TodayPage() {
 
 function TaskRow({ task: { workspace, item, isOverdue }, finished, saving, onToggle }: { task: Priority; finished: boolean; saving: boolean; onToggle: () => void }) {
   const { project, me, tasks } = workspace;
-  const canMove = me.isProjectAdmin || me.permissions.includes("work_items:edit");
+  const canMove = canMutateTicket(me, item.type, finished ? "change_status" : "close");
   const milestone = tasks.find((t) => t.code === item.waterfallTaskCode)?.milestoneCode;
   const size = item.storyPoints === null ? null : `${item.storyPoints} pt`;
   return (
     <li className="flex items-center gap-3 border-b border-line py-2.5 max-sm:flex-wrap">
       <input
         type="checkbox" checked={finished} disabled={!canMove || saving} onChange={onToggle} className="size-4 shrink-0 accent-rail"
-        aria-label={`Finish ${item.title}`} title={canMove ? undefined : "Your role cannot move work items"}
+        aria-label={`Finish ${item.title}`} title={canMove ? undefined : "Your role cannot do this for this type of card"}
       />
       <EntityLink type="issue" id={item.code} projectId={project.id} className={`min-w-0 flex-1 truncate max-sm:basis-[80%] ${finished ? "text-ink-soft line-through" : ""}`}>{item.title}</EntityLink>
       <EntityLink type="project" id={project.id} className={`${PILL} shrink-0 max-sm:ml-7`} />
